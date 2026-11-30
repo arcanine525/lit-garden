@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { keycloakAdmin, provisionIdentity } from '../../infra/keycloak/bootstrap.mjs';
+import { provisionIdentity } from '../../infra/auth/bootstrap.mjs';
 import { migrationPool } from '../../infra/db/migrate.mjs';
 import { enter, key, origin, setPassword } from './auth-fixture.mjs';
 
@@ -15,7 +15,6 @@ const accepted = async (response, code = 200) => {
 test('T18 soft deadlines, closed writes, recipient accrual and permanent reference publication', async ({ browser }) => {
   test.setTimeout(90_000);
   const db = migrationPool();
-  const kc = await keycloakAdmin();
   const tag = randomBytes(6).toString('hex');
   const subject = 'deadline_' + tag;
   const rubric = randomUUID();
@@ -28,7 +27,7 @@ test('T18 soft deadlines, closed writes, recipient accrual and permanent referen
   async function login(role, label) {
     const username = 'due_' + label + '_' + tag;
     const password = key();
-    const account = await provisionIdentity(kc,db,{ username,password,name:label,role });
+    const account = await provisionIdentity(db,{ username,password,name:label,role });
     accounts.push(account);
     const context = await browser.newContext({ baseURL:origin });
     contexts.push(context);
@@ -212,7 +211,6 @@ test('T18 soft deadlines, closed writes, recipient accrual and permanent referen
       await db.query('DELETE FROM garden.students WHERE id=ANY($1)',[ids]);
       await db.query('DELETE FROM garden.teachers WHERE id=ANY($1)',[ids]);
       await db.query('DELETE FROM garden.users WHERE id=ANY($1)',[ids]);
-      for (const account of accounts) await kc('/users/' + account.subject,'DELETE');
       await fetch(process.env.DRIVE_MOCK_URL + '/fake/control',{ method:'POST',
         headers:{ Authorization:'Bearer ' + process.env.APP_DRIVE_FAKE_CLIENT_SECRET,'Content-Type':'application/json' },
         body:JSON.stringify({ action:'reset',sub:subject }) });

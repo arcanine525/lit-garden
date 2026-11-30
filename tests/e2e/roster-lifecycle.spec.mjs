@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { keycloakAdmin, provisionIdentity } from '../../infra/keycloak/bootstrap.mjs';
+import { provisionIdentity } from '../../infra/auth/bootstrap.mjs';
 import { migrationPool } from '../../infra/db/migrate.mjs';
 import { enter, key, origin, setPassword } from './auth-fixture.mjs';
 
@@ -14,7 +14,6 @@ const read = async (page, path = '/api/classes') => {
 test('T11 class and membership transitions are owner-only, preserve history and respect suspension', async ({ browser }) => {
   test.setTimeout(70_000);
   const db = migrationPool();
-  const admin = await keycloakAdmin();
   const accounts = [];
   const contexts = [];
   const tag = randomBytes(6).toString('hex');
@@ -22,7 +21,7 @@ test('T11 class and membership transitions are owner-only, preserve history and 
 
   async function seed(role, handle, name, login = true) {
     const password = key();
-    const identity = await provisionIdentity(admin, db, { username: `${handle}_${tag}`, name, role, password });
+    const identity = await provisionIdentity(db, { username: `${handle}_${tag}`, name, role, password });
     accounts.push(identity);
     if (!login) return { id: identity.id };
     const context = await browser.newContext({ baseURL: origin });
@@ -151,7 +150,6 @@ test('T11 class and membership transitions are owner-only, preserve history and 
       await db.query('DELETE FROM garden.students WHERE id=ANY($1)', [ids]);
       await db.query('DELETE FROM garden.teachers WHERE id=ANY($1)', [ids]);
       await db.query('DELETE FROM garden.users WHERE id=ANY($1)', [ids]);
-      for (const account of accounts) await admin(`/users/${account.subject}`, 'DELETE');
     } finally {
       await db.end();
     }

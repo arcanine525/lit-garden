@@ -1,4 +1,4 @@
-import { appOrigin } from '../../../../server/auth/oidc';
+import { appOrigin } from '../../../../server/auth/origin';
 import { currentSession } from '../../../../server/auth/session';
 import { driveActor, driveFailure, driveJson } from '../../../../server/drive/http';
 import { favoriteLibraryItem, featureLibraryItem, shareLibraryItem } from '../../../../server/library/access';

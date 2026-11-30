@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
-import { keycloakAdmin, provisionIdentity } from '../../infra/keycloak/bootstrap.mjs';
+import { provisionIdentity } from '../../infra/auth/bootstrap.mjs';
 import { migrationPool } from '../../infra/db/migrate.mjs';
 import { enter, key, origin, setPassword } from './auth-fixture.mjs';
 
@@ -40,7 +40,6 @@ async function clearFixturePublications(db,teachers) {
 
 export async function withStudentWork(browser, run, options = {}) {
   const db = migrationPool();
-  const kc = await keycloakAdmin();
   const tag = randomBytes(6).toString('hex');
   const subject = 'writing_' + tag;
   const rubric = randomUUID();
@@ -57,7 +56,7 @@ export async function withStudentWork(browser, run, options = {}) {
 
   async function provision(role,name) {
     const username = name + '_' + tag, temporary = key(), password = key();
-    const account = await provisionIdentity(kc,db,{ username,password:temporary,role,name });
+    const account = await provisionIdentity(db,{ username,password:temporary,role,name });
     accounts.push(account);
     const page = await pageFor(username,temporary);
     await setPassword(page,password);
@@ -147,7 +146,6 @@ export async function withStudentWork(browser, run, options = {}) {
       }
       await db.query('DELETE FROM garden.identity_operations WHERE actor_id=ANY($1) AND target_user_id=ANY($1)',[ids]);
       for (const table of ['students','teachers','users']) await db.query(`DELETE FROM garden.${table} WHERE id=ANY($1)`,[ids]);
-      for (const account of accounts) await kc('/users/' + account.subject,'DELETE');
       for (const sub of subjects) await fake('reset',{ sub });
     } finally { await db.end(); }
   }

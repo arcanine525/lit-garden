@@ -2,10 +2,9 @@ import { test, expect } from '@playwright/test';
 import { enter, fixture, key, origin, sessionHash, setPassword } from './auth-fixture.mjs';
 
 test('T08 student without email changes temporary password before the API creates a session', async ({ page, context }) => {
-  await fixture(async ({ admin, username, password, identity, db }) => {
-    const keycloakUser = await admin(`/users/${identity.subject}`);
-    expect(keycloakUser.email).toBeFalsy();
-    expect(keycloakUser.requiredActions).toContain('UPDATE_PASSWORD');
+  await fixture(async ({ username, password, identity, db }) => {
+    expect((await db.query('SELECT temporary FROM garden.local_credentials WHERE user_id=$1',[identity.id])).rows)
+      .toEqual([{ temporary:true }]);
     expect((await page.request.get('/api/me')).status()).toBe(401);
     await enter(page, username, password);
     const permanent = key();
@@ -24,8 +23,6 @@ test('T08 student without email changes temporary password before the API create
     expect((await page.request.get('/api/me')).status()).toBe(200);
 
     await page.getByRole('button', { name: 'Đăng xuất' }).click();
-    const confirm = page.getByRole('button', { name: /sign out|log out|logout|đăng xuất/i });
-    if (new URL(page.url()).origin !== origin) await confirm.click();
     await expect(page.getByRole('heading', { name: 'Vào khu vườn của mình' })).toBeVisible();
     expect((await page.request.get('/api/me', { headers: { Cookie: `garden_session=${cookie.value}` } })).status()).toBe(401);
     const stored = await db.query('SELECT count(*) FROM garden.app_sessions WHERE handle_digest=$1', [sessionHash(cookie.value)]);
@@ -53,10 +50,9 @@ test('An authenticated teacher can change their password from the account bar', 
 });
 
 test('T08 creates the admin from the operator secret and rejects expired teacher sessions', async ({ page, context }) => {
-  await fixture(async ({ admin, username, password, db }) => {
-    const [keycloakBootstrap] = await admin(`/users?username=${encodeURIComponent(process.env.APP_BOOTSTRAP_USER)}&exact=true`);
-    const linked = await db.query('SELECT role,status FROM garden.users WHERE oidc_subject=$1 AND oidc_issuer=$2',
-      [keycloakBootstrap.id, process.env.KEYCLOAK_ISSUER]);
+  await fixture(async ({ username, password, db }) => {
+    const linked = await db.query(`SELECT role,status FROM garden.users u
+      JOIN garden.local_credentials c ON c.user_id=u.id WHERE username=$1`, [process.env.APP_BOOTSTRAP_USER]);
     expect(linked.rows).toEqual([{ role: 'admin', status: 'active' }]);
     await enter(page, username, password);
     await setPassword(page, key());
@@ -73,7 +69,7 @@ test('T08 creates the admin from the operator secret and rejects expired teacher
   }, 'teacher');
 });
 
-test('T08 an administrator receives the admin role from the linked Keycloak identity', async ({ page }) => {
+test('T08 an administrator receives the admin role from their PostgreSQL account', async ({ page }) => {
   await fixture(async ({ username, password }) => {
     await enter(page, username, password);
     await setPassword(page, key());
@@ -84,9 +80,28 @@ test('T08 an administrator receives the admin role from the linked Keycloak iden
   }, 'admin');
 });
 
-test('An invalid callback shows a retry link that starts a fresh login', async ({ page }) => {
-  await page.goto('/auth/callback');
-  await expect(page.getByText('Chưa đăng nhập được. Hãy thử lại.')).toBeVisible();
-  await page.getByRole('link', { name: 'Đăng nhập', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Vào khu vườn của mình' })).toBeVisible();
+test('Login rejects cross-origin posts, throttles wrong passwords and rejects a replayed password change', async ({ page,context }) => {
+  await fixture(async ({ username,password,identity,db }) => {
+    const form = { username,password };
+    expect((await page.request.post('/auth/login',{ form, headers:{ Origin:'https://example.invalid' } })).status()).toBe(403);
+    for (let i=0; i<10; i++) {
+      expect((await page.request.post('/auth/login',{ form:{ username,password:'invalid' }, headers:{ Origin:origin } })).status()).toBe(401);
+    }
+    expect((await page.request.post('/auth/login',{ form, headers:{ Origin:origin } })).status()).toBe(401);
+    await db.query("UPDATE garden.local_credentials SET window_end=now() WHERE user_id=$1",[identity.id]);
+    await enter(page,username,password);
+    const firstChallenge = (await context.cookies(origin)).find(cookie => cookie.name === 'garden_password_change');
+    await page.request.post('/auth/logout',{ headers:{ Origin:origin },maxRedirects:0 });
+    const changed = key();
+    expect((await page.request.post('/auth/password',{ form:{ 'password-new':changed,'password-confirm':changed },
+      headers:{ Origin:origin,Cookie:`garden_password_change=${firstChallenge.value}` } })).status()).toBe(401);
+    await enter(page,username,password);
+    const challenge = (await context.cookies(origin)).find(cookie => cookie.name === 'garden_password_change');
+    const replacement = key();
+    await setPassword(page,replacement);
+    await expect.poll(async () => (await page.request.get('/api/me')).status()).toBe(200);
+    expect((await page.request.post('/auth/password',{ form:{ 'password-new':replacement,'password-confirm':replacement },
+      headers:{ Origin:origin,Cookie:`garden_password_change=${challenge.value}` } })).status()).toBe(401);
+    expect((await page.request.post('/auth/login',{ form, headers:{ Origin:origin } })).status()).toBe(401);
+  },'student');
 });

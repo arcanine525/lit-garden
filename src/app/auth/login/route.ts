@@ -1,28 +1,28 @@
 import { NextRequest, NextResponse } from 'next/server';
-import * as oidc from 'openid-client';
-import { appOrigin, callbackUrl, oidcClient } from '../../../server/auth/oidc';
-import { attemptTtl, flowCookie, sessionCookie, saveAttempt, setAuthCookie } from '../../../server/auth/session';
+import { allowedForm, loginForm, signedIn } from '../../../server/auth/forms';
+import { appOrigin } from '../../../server/auth/origin';
+import { startPasswordChange, verifyLogin } from '../../../server/auth/password-login';
+import { attemptTtl, flowCookie, revokeLoginCookies, sessionCookie, setAuthCookie } from '../../../server/auth/session';
 
-export async function GET(request: NextRequest) {
+export function GET(request: NextRequest) {
+  return loginForm(request.nextUrl.searchParams.get('action') === 'password');
+}
+
+export async function POST(request: NextRequest) {
+  const change = request.nextUrl.searchParams.get('action') === 'password';
+  if (!allowedForm(request)) return loginForm(change,'Yêu cầu không hợp lệ.',403);
   try {
-    const config = await oidcClient();
-    const verifier = oidc.randomPKCECodeVerifier();
-    const state = oidc.randomState();
-    const nonce = oidc.randomNonce();
-    const authorize = oidc.buildAuthorizationUrl(config, {
-      ...(request.cookies.has(sessionCookie) ? { prompt: 'login' } : {}),
-      ...(request.nextUrl.searchParams.get('action') === 'password' ? { kc_action: 'UPDATE_PASSWORD' } : {}),
-      redirect_uri: callbackUrl(), scope: 'openid', state, nonce,
-      code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
-      code_challenge_method: 'S256', max_age: '300', ui_locales: 'vi'
-    });
-    const handle = await saveAttempt({ verifier, state, nonce });
-    const response = NextResponse.redirect(authorize);
-    setAuthCookie(response, flowCookie, handle, attemptTtl);
-    return response;
+    const form = await request.formData();
+    const account = await verifyLogin(String(form.get('username') ?? '').trim().toLowerCase(), String(form.get('password') ?? ''));
+    if (!account) return loginForm(change,'Tên đăng nhập hoặc mật khẩu chưa đúng. Nếu đã thử nhiều lần, hãy chờ 5 phút.',401);
+    await revokeLoginCookies(request.cookies.get(sessionCookie)?.value, request.cookies.get(flowCookie)?.value);
+    if (!change && !account.temporary) return await signedIn(account);
+    const token = await startPasswordChange(account.id,account.auth_epoch);
+    const result = NextResponse.redirect(new URL('/auth/password',appOrigin()),303);
+    setAuthCookie(result,sessionCookie,'',0);
+    setAuthCookie(result,flowCookie,token,attemptTtl);
+    return result;
   } catch {
-    return NextResponse.redirect(new URL('/?auth=unavailable', appOrigin()), {
-      headers: { 'Cache-Control': 'no-store' }
-    });
+    return loginForm(change,'Chưa kết nối được dịch vụ đăng nhập. Vui lòng thử lại.',503);
   }
 }

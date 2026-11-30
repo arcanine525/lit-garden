@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { keycloakAdmin, provisionIdentity } from '../../infra/keycloak/bootstrap.mjs';
+import { provisionIdentity } from '../../infra/auth/bootstrap.mjs';
 import { migrationPool } from '../../infra/db/migrate.mjs';
 import { semantic } from '../../prototypes/editor/src/markdown.js';
 import { enter, key, origin, setPassword } from './auth-fixture.mjs';
@@ -37,10 +37,9 @@ async function paste(editor, { text, html }) {
 
 test('T16 round-trips Markdown and exports the active table cell with focus intact', async ({ page }) => {
   const db = migrationPool();
-  const kc = await keycloakAdmin();
   const username = 'edit_' + randomBytes(6).toString('hex');
   const password = key();
-  const account = await provisionIdentity(kc,db,{ username, password, name: 'Bình', role: 'student' });
+  const account = await provisionIdentity(db,{ username, password, name: 'Bình', role: 'student' });
   try {
     await enter(page,username,password);
     await setPassword(page,key());
@@ -100,7 +99,6 @@ test('T16 round-trips Markdown and exports the active table cell with focus inta
     try {
       await db.query('DELETE FROM garden.students WHERE id=$1',[account.id]);
       await db.query('DELETE FROM garden.users WHERE id=$1',[account.id]);
-      await kc('/users/' + account.subject,'DELETE');
     } finally { await db.end(); }
   }
 });
@@ -108,7 +106,6 @@ test('T16 round-trips Markdown and exports the active table cell with focus inta
 test('T16 teacher upload and session-bound image lease verify scope and failure states', async ({ browser, request }) => {
   test.setTimeout(75_000);
   const db = migrationPool();
-  const kc = await keycloakAdmin();
   const slug = randomBytes(6).toString('hex');
   const subject = 'assets_' + slug;
   const contexts = [], accounts = [];
@@ -125,7 +122,7 @@ test('T16 teacher upload and session-bound image lease verify scope and failure 
   async function signIn(role, suffix) {
     const username = 'asset_' + suffix + '_' + slug;
     const password = key();
-    const account = await provisionIdentity(kc,db,{ name: suffix, username, password, role });
+    const account = await provisionIdentity(db,{ name: suffix, username, password, role });
     accounts.push(account);
     const context = await browser.newContext({ baseURL: origin });
     contexts.push(context);
@@ -261,7 +258,6 @@ test('T16 teacher upload and session-bound image lease verify scope and failure 
       await db.query('DELETE FROM garden.students WHERE id=ANY($1)',[ids]);
       await db.query('DELETE FROM garden.teachers WHERE id=ANY($1)',[ids]);
       await db.query('DELETE FROM garden.users WHERE id=ANY($1)',[ids]);
-      for (const account of accounts) await kc('/users/' + account.subject,'DELETE');
       await provider('reset');
     } finally { await db.end(); }
   }

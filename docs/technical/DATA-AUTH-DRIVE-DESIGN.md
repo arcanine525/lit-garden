@@ -1,5 +1,8 @@
 # Thiết kế metadata, xác thực và giao thức Drive
 
+> **Cập nhật xác thực.** Bản hiện hành đăng nhập trực tiếp bằng tên và mật khẩu qua PostgreSQL. Các mục Keycloak/OIDC dưới đây ghi thiết kế trước khi hoãn tích hợp. Xem cách cấp và chuyển tài khoản trong [README](../../README.md#làm-việc-với-repo).
+
+
 Ngày: 20/11/2026. Nhánh: `design/metadata-drive-protocol`, baseline `976470f`.
 Trạng thái: **thiết kế tham chiếu có SQL và kịch bản chạy được; chưa có ứng dụng, migrations hay tích hợp OAuth/Drive thật**.
 

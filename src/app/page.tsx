@@ -11,10 +11,9 @@ import { StudentProgress } from './student-progress';
 import { ReviewQueueRows } from './reviews/review-queue';
 import './reviews/review.css';
 
-export default async function HomePage({ searchParams }: { searchParams: Promise<ProgressQuery & { auth?: string }> }) {
+export default async function HomePage({ searchParams }: { searchParams: Promise<ProgressQuery> }) {
   const user = await sessionUser();
   const query = await searchParams;
-  const { auth } = query;
   if (user?.role === 'admin') redirect('/admin/accounts');
   if (user?.role === 'student') return <AppShell user={user} current="/" title="Góc vườn của em">
     <HomeHero gardenHref={`/garden${filterSearch(query)}`}/>
@@ -39,12 +38,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       </HomeDisclosure>}
     </AppShell>;
   }
-  if (!auth) redirect('/auth/login');
-  return <main className="app-standalone">
-    <h1>Vườn Văn</h1>
-    <p className="app-error" role="alert">{auth === 'denied' ? 'Tài khoản này chưa được cấp quyền vào Vườn Văn.' : 'Chưa đăng nhập được. Hãy thử lại.'}</p>
-    <a className="app-button app-primary" href="/auth/login">Đăng nhập</a>
-  </main>;
+  redirect('/auth/login');
 }
 
 function filterSearch(query: ProgressQuery) {

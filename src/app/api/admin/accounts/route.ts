@@ -1,4 +1,4 @@
-import { appOrigin } from '../../../../server/auth/oidc';
+import { appOrigin } from '../../../../server/auth/origin';
 import { currentSession } from '../../../../server/auth/session';
 import {
   accountDirectory, changeIdentity, IdentityError, reconcileIdentity, uuidPattern, type Mutation

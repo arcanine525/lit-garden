@@ -3,9 +3,11 @@ import { createHash, randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { migrate, migrationPool } from '../../infra/db/migrate.mjs';
+import { provisionIdentity } from '../../infra/auth/bootstrap.mjs';
+import { matchesPassword } from '../../infra/auth/password.ts';
 import { findIdentity, findLatestSubmission, metadataReady } from '../../src/server/metadata.ts';
 
-const migrations = ['001-metadata.sql', '002-tenant-constraints.sql', '003-auth-sessions.sql', '004-identity-lifecycle.sql', '005-enrollment.sql', '006-roster-lifecycle.sql', '007-rubric-versioning.sql', '008-drive-connection.sql', '009-private-assets.sql', '010-assignment-policy.sql', '011-submission-integrity.sql', '012-library-assets.sql'];
+const migrations = ['001-metadata.sql', '002-tenant-constraints.sql', '003-auth-sessions.sql', '004-identity-lifecycle.sql', '005-enrollment.sql', '006-roster-lifecycle.sql', '007-rubric-versioning.sql', '008-drive-connection.sql', '009-private-assets.sql', '010-assignment-policy.sql', '011-submission-integrity.sql', '012-library-assets.sql', '013-local-auth.sql'];
 const uid = key => {
   const hash = createHash('md5').update(key).digest('hex');
   return [hash.slice(0, 8), hash.slice(8, 12), hash.slice(12, 16), hash.slice(16, 20), hash.slice(20)].join('-');
@@ -140,6 +142,14 @@ test('T07 upgrades a populated database atomically and rejects cross-teacher lin
     await db.query('UPDATE garden.notifications SET teacher_id=$1 WHERE id=$2', [teacherA, notification]);
     assert.deepEqual(await migrate(db), migrations.slice(1));
     assert.equal(await metadataReady(db), true);
+    const enrollment = { username:'fixture_a',role:'teacher',password:randomBytes(18).toString('hex'),enroll:true };
+    await assert.rejects(() => provisionIdentity(db,{ ...enrollment,role:'admin' }));
+    const enrolled = await provisionIdentity(db,enrollment);
+    assert.equal(enrolled.id,teacherA);
+    const { rows:[credential] } = await db.query('SELECT verifier,temporary FROM garden.local_credentials WHERE user_id=$1',[teacherA]);
+    assert.equal(credential.temporary,true);
+    assert.equal(await matchesPassword(enrollment.password,credential.verifier),true);
+    await assert.rejects(() => provisionIdentity(db,enrollment));
     const upgraded = await db.query('SELECT * FROM garden.library_delete_files WHERE operation_id=$1', [op]);
     assert.deepEqual(upgraded.rows, [{ ...unaltered.rows[0], teacher_id: teacherA }]);
     await assert.rejects(() => db.query('UPDATE garden.notifications SET teacher_id=$1 WHERE id=$2',

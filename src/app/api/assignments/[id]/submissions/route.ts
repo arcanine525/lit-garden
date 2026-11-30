@@ -1,4 +1,4 @@
-import { appOrigin } from '../../../../../server/auth/oidc';
+import { appOrigin } from '../../../../../server/auth/origin';
 import { driveFailure, driveJson } from '../../../../../server/drive/http';
 import { isId, isVersion, studentActor } from '../../../../../server/student-drafts/http';
 import { submissionHistory, submissionIntent, submitWork } from '../../../../../server/student-drafts/submission';

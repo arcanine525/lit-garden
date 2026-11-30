@@ -92,7 +92,7 @@ Giáo viên hoạt động độc lập, mỗi người quản lý lớp và Dri
 
 ## Kiến trúc tổng thể
 
-Hướng triển khai đề xuất là **một ứng dụng Next.js gồm giao diện và API**, chia thành các module nghiệp vụ rõ ràng. Keycloak quản lý xác thực; PostgreSQL quản lý dữ liệu vận hành; Drive lưu nội dung chính thức; IndexedDB giữ nháp trên thiết bị.
+Hướng triển khai đề xuất là **một ứng dụng Next.js gồm giao diện và API**, chia thành các module nghiệp vụ rõ ràng. Next.js xác thực tài khoản bằng mật khẩu. PostgreSQL lưu phiên và dữ liệu vận hành; Drive lưu nội dung chính thức; IndexedDB giữ nháp trên thiết bị.
 
 ```mermaid
 flowchart TB
@@ -119,8 +119,7 @@ flowchart TB
 
     UI --> API
     Editor --> API
-    API <--> Identity[Keycloak: tài khoản và xác thực]
-    API <--> DB[PostgreSQL: quyền, trạng thái, file ID, rubric mẫu và audit]
+    API <--> DB[PostgreSQL: tài khoản, phiên, quyền, trạng thái, file ID, rubric mẫu và audit]
     Classes <--> DB
     Writing <--> DB
     Reviews <--> DB
@@ -137,15 +136,13 @@ Các nguyên tắc sở hữu dữ liệu và nghiệp vụ ở trên đã đư�
 |---|---|---|
 | Web và API | **Next.js + React + TypeScript** | Một codebase; Route Handlers gọi các service nghiệp vụ, editor chạy phía trình duyệt |
 | UI | **CSS Modules + Radix Primitives dùng chọn lọc** | Bám tokens và số đo gốc; HTML native cho control đơn giản. shadcn/ui đã được so sánh nhưng chưa được chọn thay Radix |
-| Xác thực | **Keycloak + OpenID Connect** | Username/password, mật khẩu tạm, buộc đổi lần đầu, quản lý phiên và khóa tài khoản; cần theme đăng nhập theo Vườn Văn |
+| Xác thực | **Next.js + PostgreSQL** | Tên đăng nhập, mật khẩu băm bằng scrypt, buộc đổi mật khẩu tạm, quản lý phiên và khóa tài khoản |
 | Dữ liệu quản lý | **PostgreSQL + Drizzle ORM** | Lớp, membership, trạng thái, định danh file, phiên chỉnh sửa và audit |
 | Soạn thảo | **MDXEditor** | Spike khuyến nghị 4.5.0 kèm plugin giữ hard-break, gate Markdown và renderer annotation riêng; ảnh chỉ mới kiểm chứng qua mock |
 | Nháp trên thiết bị | **Dexie.js / IndexedDB** | Lưu nháp và trạng thái chưa đồng bộ; logic đồng bộ Drive do ứng dụng xây dựng |
 | Nội dung chính thức | **Google Drive API + Google Picker** | Giáo viên chọn thư mục cha; ứng dụng đọc/ghi file theo quyền được cấp |
 | Kiểm thử | **Vitest + Playwright** | Logic nghiệp vụ, phân quyền, luồng nhiều thiết bị, E2E và so screenshot |
-| Triển khai | **Docker + GitHub Actions** | Next.js chạy Node; Keycloak là dịch vụ riêng; PostgreSQL managed là hướng đề xuất cho production |
-
-Keycloak phù hợp với luồng cấp username/mật khẩu tạm và không bắt buộc học sinh có email; cần cấu hình user profile tương ứng. Đổi lại, phải vận hành thêm một dịch vụ và thiết kế theme cho các trang xác thực. [Keycloak administration](https://www.keycloak.org/docs/latest/server_admin/index.html)
+| Triển khai | **Docker + GitHub Actions** | Next.js chạy Node và kết nối PostgreSQL |
 
 MDXEditor hỗ trợ chế độ trực quan/mã nguồn. Tô màu, bình luận theo đoạn và khôi phục annotation từ file nhận xét là phần nghiệp vụ cần xây riêng. Plugin ảnh cũng cần được giới hạn để không sinh HTML ngoài định dạng nội dung đã thống nhất. [Source mode](https://mdxeditor.dev/editor/docs/diff-source), [images](https://mdxeditor.dev/editor/docs/images)
 
@@ -155,8 +152,7 @@ Radix xử lý các hành vi như focus và bàn phím, còn CSS Modules định
 
 | Nơi lưu | Dữ liệu |
 |---|---|
-| **Keycloak** | Danh tính, thông tin xác thực, phiên và cấu hình xác thực |
-| **PostgreSQL ứng dụng** | Liên kết tài khoản, vai trò/quyền nghiệp vụ, lớp, membership, yêu cầu tham gia, thông tin quản lý bài giao, trạng thái nộp/trả, file ID, dấu kiểm tra toàn vẹn, quyền chỉnh sửa tạm thời, audit, rubric mẫu dùng chung và metadata thông báo không chứa nguyên văn bài/nhận xét |
+| **PostgreSQL ứng dụng** | Tài khoản, mật khẩu băm, phiên, vai trò/quyền nghiệp vụ, lớp, membership, yêu cầu tham gia, thông tin quản lý bài giao, trạng thái nộp/trả, file ID, dấu kiểm tra toàn vẹn, quyền chỉnh sửa tạm thời, audit, rubric mẫu dùng chung và metadata thông báo không chứa nguyên văn bài/nhận xét |
 | **Kho thông tin kết nối phía server** | Định danh Google, folder ID, refresh token được mã hóa; thiết kế cụ thể thuộc bước triển khai |
 | **Drive giáo viên** | Đề bài, ngữ liệu, tham chiếu, bản rubric cố định khi giao bài, nháp đã đồng bộ, từng bản nộp, nháp chấm, các lần công bố điểm/nhận xét/đánh dấu, hội thoại, tài liệu và ảnh |
 | **IndexedDB trên thiết bị** | Nháp cục bộ, phiên bản đã đồng bộ gần nhất và trạng thái thay đổi chưa lên Drive |
@@ -305,7 +301,7 @@ Source trong `docs/research/` là bằng chứng khảo sát, không phải mã 
 
 ## Làm việc với repo
 
-Đọc README → đặc tả Admin–Drive–Markdown và Review chức năng → FEATURES và DESGIN trước khi triển khai. Root repo chạy ứng dụng Next.js với PostgreSQL, Keycloak và Drive giả lập cho môi trường phát triển. Prototype editor có lệnh chạy riêng tại [prototypes/editor](prototypes/editor/README.md).
+Đọc README → đặc tả Admin–Drive–Markdown và Review chức năng → FEATURES và DESGIN trước khi triển khai. Root repo chạy ứng dụng Next.js với PostgreSQL và Drive giả lập cho môi trường phát triển. Prototype editor có lệnh chạy riêng tại [prototypes/editor](prototypes/editor/README.md).
 
 Dùng Node theo `.nvmrc`, Docker Compose v2, OpenSSL và curl. Chạy từ gốc checkout:
 
@@ -317,7 +313,7 @@ npm run auth:bootstrap
 npm run dev
 ```
 
-Mở ứng dụng ở `http://127.0.0.1:3000`. Endpoint `/api/health` trả HTTP 200 khi app kết nối được PostgreSQL, xác nhận schema metadata đã migrate, đọc OIDC discovery và khóa công khai của Keycloak, và gọi được Drive giả lập. Khi một dịch vụ mất kết nối, app trả 503 và mã kiểm tra theo từng dịch vụ. Keycloak chạy ở cổng 8186, PostgreSQL ở 5546 và Drive giả lập ở 8187. Tất cả cổng trên máy chủ dùng loopback cho cấu hình dev.
+Mở ứng dụng ở `http://127.0.0.1:3000`. Endpoint `/api/health` trả HTTP 200 khi app kết nối được PostgreSQL, xác nhận schema metadata đã migrate, và gọi được Drive giả lập. Khi một dịch vụ mất kết nối, app trả 503 và mã kiểm tra theo từng dịch vụ. PostgreSQL chạy ở cổng 5546 và Drive giả lập ở 8187. Tất cả cổng trên máy chủ dùng loopback cho cấu hình dev.
 
 `npm run stack:up` tạo `.env.local` nếu chưa có, điền mật khẩu ngẫu nhiên vào tệp đã được Git bỏ qua. Có thể chỉnh cổng và endpoint trong cùng tệp trước khi khởi động. `npm run stack:down` dừng các container và giữ volume PostgreSQL. Giữ tệp cấu hình cùng volume để các mật khẩu vẫn khớp sau lần chạy đầu tiên.
 
@@ -333,26 +329,13 @@ npm run test:e2e
 
 `npm run db:migrate` áp migration SQL theo thứ tự, khóa các lượt chạy đồng thời và từ chối lịch sử bị sửa. `npm run test:db` tạo rồi dọn các database thử riêng trên PostgreSQL local để kiểm cài mới, nâng cấp có dữ liệu và ràng buộc. [Kiểm chứng T07](docs/technical/validation/T07.txt).
 
-Playwright khởi động bản build tại cổng 3000 và kiểm qua trình duyệt. Nếu máy đã có Chrome, có thể chạy `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e`. GitHub Actions chạy các bước tương đương với Chromium trên Linux. Đăng nhập ứng dụng dùng Keycloak qua Authorization Code + PKCE. Phiên của app có thời hạn tám giờ và kiểm trạng thái tài khoản cùng auth epoch ở mỗi request. Google OAuth và Drive thật thuộc các mốc tích hợp sau. [Kiểm chứng T06](docs/technical/validation/T06.txt).
+Playwright khởi động bản build tại cổng 3000 và kiểm qua trình duyệt. Nếu máy đã có Chrome, có thể chạy `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e`. GitHub Actions chạy các bước tương đương với Chromium trên Linux. Đăng nhập dùng tên và mật khẩu do ứng dụng cấp. Phiên của app có thời hạn tám giờ và kiểm trạng thái tài khoản cùng auth epoch ở mỗi request. Google OAuth và Drive thật thuộc các mốc tích hợp sau. [Kiểm chứng T06](docs/technical/validation/T06.txt).
 
-`npm run auth:bootstrap` cấu hình client OIDC, theme đăng nhập và tạo tài khoản admin ứng dụng. Cấp giá trị `APP_BOOTSTRAP_PASSWORD` cho người vận hành qua kho secret. Tài khoản phải đổi mật khẩu tạm trong Keycloak trước khi nhận phiên app. Chạy lại bootstrap giữ nguyên mật khẩu của admin hiện có. Sau khi đăng nhập admin, đường dẫn **Quản lý tài khoản** cho phép cấp hoặc khóa/mở giáo viên và đặt lại mật khẩu học sinh. Thao tác ghi yêu cầu xác thực trong năm phút gần đây. Trước khi đặt lại, người vận hành đối chiếu danh sách lớp và thông tin liên hệ của người yêu cầu ngoài ứng dụng. Cấp mật khẩu tạm chỉ hiển thị một lần.
+Ứng dụng xác thực người dùng trực tiếp qua PostgreSQL. Sau khi chạy `npm run db:migrate`, người vận hành cấp `APP_BOOTSTRAP_USER` và `APP_BOOTSTRAP_PASSWORD` qua kho secret rồi chạy `npm run auth:bootstrap`. Lệnh tạo admin hoặc cấp mật khẩu ban đầu cho admin cũ cùng tên. Chạy lại sẽ giữ mật khẩu đã đặt. Mật khẩu tạm phải được đổi trước khi ứng dụng cấp phiên. Mật khẩu mới dài từ 12 đến 256 ký tự. Sau 10 lần thử sai trong 5 phút, tài khoản chờ đến hết cửa sổ này để thử lại.
 
-Nếu dùng lại volume dev được tạo trước T08, Keycloak đã có master realm nên bỏ qua bootstrap service ở startup. Chạy một lần quy trình dev dưới đây để tạo service bằng secret cục bộ, giữ nguyên volume:
+Trong **Quản lý tài khoản**, admin cấp hoặc khóa/mở giáo viên và đặt lại mật khẩu học sinh. Thao tác ghi yêu cầu đăng nhập trong năm phút gần đây. Khi đặt lại mật khẩu hoặc khóa tài khoản, ứng dụng thu hồi phiên trong cùng giao dịch. Mật khẩu tạm chỉ hiển thị một lần.
 
-```bash
-npm run stack:setup
-docker compose --env-file .env.local stop keycloak
-docker compose --env-file .env.local run --rm --no-deps keycloak \
-  bootstrap-admin service --client-id:env KC_BOOTSTRAP_ADMIN_CLIENT_ID \
-  --client-secret:env KC_BOOTSTRAP_ADMIN_CLIENT_SECRET --no-prompt
-npm run stack:up
-npm run db:migrate
-npm run auth:bootstrap
-```
-
-Service quản trị dùng client credentials trong lệnh vận hành và E2E. Luồng đăng nhập không dùng credential quản trị. Các thao tác quản lý tài khoản dùng client riêng trong realm ứng dụng với quyền `manage-users` và `view-realm`. Tránh cấp quyền master cho app. Với môi trường triển khai, người vận hành thay service bootstrap bằng quyền quản trị giới hạn và thiết lập MFA cho admin ưu tiên quy trình vận hành. [Kiểm chứng T08](docs/technical/validation/T08.txt).
-
-Khi khóa giáo viên mà Keycloak chưa xác nhận, ứng dụng đã ngắt phiên dựa trên trạng thái trong PostgreSQL. Mục **Thử đồng bộ Keycloak** thực hiện lại lệnh khóa và thu hồi phiên provider. Nếu mất phản hồi khi cấp hoặc đặt lại mật khẩu, người vận hành xử lý trạng thái chờ và xác minh tài khoản trước khi thử lại. [Kiểm chứng T09](docs/technical/validation/T09.txt).
+**Chuyển tài khoản từ Keycloak.** Migration 013 giữ UUID, lớp, bài và liên kết Drive của từng tài khoản. Người vận hành xác minh chủ tài khoản, nạp `APP_ENROLL_USER`, `APP_ENROLL_ROLE` và mật khẩu tạm riêng `APP_ENROLL_PASSWORD` qua kho secret, rồi chạy `npm run auth:bootstrap -- --enroll-existing` cho từng tài khoản đang hoạt động. Lệnh chỉ cấp mật khẩu lần đầu, cho đúng tên và vai trò đã có. Admin cũng có thể dùng luồng đặt lại mật khẩu cho học sinh. Bàn giao mật khẩu tạm qua kênh riêng. Keycloak có thể được tích hợp lại sau.
 
 Giáo viên dùng **Lớp học** để tạo lớp, lấy mã lớp và quản lý yêu cầu tham gia. CSV dùng UTF-8 với tiêu đề `ho_ten,ten_dang_nhap,lop,nam_hoc`, tối đa 300 dòng và 1 MB. Tạo lớp trước khi nhập CSV. Với tên đăng nhập đã tồn tại, gửi mã lớp cho học sinh để dùng tài khoản hiện có và chờ duyệt. Nếu một dòng cấp tài khoản còn chờ xác nhận, giữ nguyên nội dung CSV và dùng **Thử lại dòng** để đối chiếu đúng tài khoản. [Kiểm chứng T10](docs/technical/validation/T10.txt).
 
@@ -360,7 +343,7 @@ Giáo viên quản lý vòng đời lớp tại **Đang hoạt động** và **�
 
 Quản trị viên tạo, sửa theo phiên bản và ngừng dùng rubric trong **Quản lý rubric mẫu**. Giáo viên và học sinh có thể chọn xem rubric đang dùng và mở mô tả từng mức điểm. Một rubric có thể có nhiều tiêu chí và mức điểm. Tổng điểm mẫu được tính từ điểm cao nhất của từng tiêu chí. Rubric ngừng dùng vẫn nằm trong lịch sử quản trị. [Kiểm chứng T12](docs/technical/validation/T12.txt).
 
-Giáo viên dùng **Kết nối Google Drive** để cấp quyền và chọn thư mục trong My Drive. Ứng dụng xác minh thư mục `Vườn Văn` trước khi cho tạo nội dung. Nếu quyền hết hạn sau khi đã tạo dữ liệu, giáo viên cấp lại quyền bằng cùng tài khoản Google. Luồng local dùng `APP_DRIVE_PROVIDER=fake`, tạo khóa mã hóa riêng trong `.env.local` và dùng PostgreSQL cùng Keycloak thật. [Kiểm chứng T14](docs/technical/validation/T14.txt).
+Giáo viên dùng **Kết nối Google Drive** để cấp quyền và chọn thư mục trong My Drive. Ứng dụng xác minh thư mục `Vườn Văn` trước khi cho tạo nội dung. Nếu quyền hết hạn sau khi đã tạo dữ liệu, giáo viên cấp lại quyền bằng cùng tài khoản Google. Luồng local dùng `APP_DRIVE_PROVIDER=fake`, tạo khóa mã hóa riêng trong `.env.local` và dùng PostgreSQL thật. [Kiểm chứng T14](docs/technical/validation/T14.txt).
 
 Chế độ `APP_DRIVE_PROVIDER=google` dùng `APP_DRIVE_GOOGLE_CLIENT_ID`, `APP_DRIVE_GOOGLE_CLIENT_SECRET`, `APP_DRIVE_GOOGLE_PROJECT_NUMBER`, `APP_DRIVE_GOOGLE_PICKER_KEY` và `APP_DRIVE_KMS_KEY`. Đăng ký callback của ứng dụng tại `/api/drive/callback` trên `APP_ORIGIN` và origin tương ứng cho Picker. ID client, hạn chế browser key và Cloud KMS dùng cấu hình của cùng môi trường. Workload cần Application Default Credentials và quyền dùng khóa KMS để bọc hoặc mở khóa dữ liệu. T13 kiểm consent và Picker trên project tích hợp riêng. T34 kiểm lại các luồng Drive trên cấu hình thật. [Google Picker](https://developers.google.com/workspace/drive/picker/guides/web-picker) · [Cloud KMS](https://docs.cloud.google.com/kms/docs/encrypt-decrypt)
 
@@ -385,7 +368,7 @@ Khi đã có screenshot của bản triển khai, so với ảnh gốc bằng th
 ## Các bước triển khai tiếp theo
 
 1. Tích hợp [kết quả spike editor](docs/technical/EDITOR-VALIDATION.md); kiểm chứng ảnh/đọc ghi review với OAuth và Drive thật, thống nhất contract với thiết kế schema/giao thức.
-2. Áp dụng [thiết kế metadata–auth–Drive](docs/technical/DATA-AUTH-DRIVE-DESIGN.md) khi scaffold; schema/kịch bản tham chiếu đã có, còn kiểm chứng OAuth/Drive/Keycloak thật và transaction trong ứng dụng.
+2. Áp dụng [thiết kế metadata–auth–Drive](docs/technical/DATA-AUTH-DRIVE-DESIGN.md) khi scaffold; schema/kịch bản tham chiếu đã có, còn kiểm chứng OAuth/Drive thật và transaction trong ứng dụng.
 3. Áp migration metadata và triển khai luồng tài khoản, lớp và Drive trên stack dev.
 4. Hoàn thiện viết bài, đồng bộ nháp, phiên bản, rubric/nhận xét và thư viện theo từng luồng sử dụng.
 5. Kiểm thử các tình huống lỗi và đo giao diện với bộ baseline.

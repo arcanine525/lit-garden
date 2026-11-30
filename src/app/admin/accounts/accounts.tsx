@@ -50,7 +50,7 @@ export function Accounts({ editable, role }: { editable: boolean; role: Account[
       }
       setPassword(result.temporaryPassword ?? '');
       setMessage(result.operation.state === 'committed' ? 'Đã lưu thay đổi.' :
-        result.operation.state === 'unknown' ? 'Đã ghi thay đổi quyền trong ứng dụng. Chờ đồng bộ Keycloak.' :
+        result.operation.state === 'unknown' ? 'Cần hoàn tất thay đổi trạng thái tài khoản.' :
           'Chưa xác nhận được mật khẩu. Cần người vận hành xử lý tài khoản.');
       await load().catch(() => {});
     } catch (error) {
@@ -86,7 +86,7 @@ export function Accounts({ editable, role }: { editable: boolean; role: Account[
         {account.pending_identity_operation_id
           ? <button disabled={!editable || busy} onClick={() => mutate({
             kind: 'reconcile', operationId: account.pending_identity_operation_id
-          })}>Thử đồng bộ Keycloak</button>
+          })}>Hoàn tất thay đổi</button>
           : <button disabled={!editable || busy || account.status === 'provisioning'} onClick={() => mutate({
           kind: account.status === 'suspended' ? 'resume_teacher' : 'suspend_teacher', userId: account.id
         })}>{account.status === 'suspended' ? 'Mở khóa' : 'Khóa tài khoản'}</button>}

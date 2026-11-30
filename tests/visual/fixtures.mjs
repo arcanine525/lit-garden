@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
 import { expect } from '@playwright/test';
 import { migrationPool } from '../../infra/db/migrate.mjs';
-import { keycloakAdmin, provisionIdentity } from '../../infra/keycloak/bootstrap.mjs';
+import { provisionIdentity } from '../../infra/auth/bootstrap.mjs';
 import { projectMarkdown } from '../../prototypes/editor/src/markdown.js';
 import { enter, key, origin, setPassword } from '../e2e/auth-fixture.mjs';
 import { post, responseBody } from '../e2e/student-work-fixture.mjs';
@@ -18,8 +18,7 @@ export const mutate = async (actor,path,data,code = 200) => responseBody(await p
 
 export async function createFixture(browser) {
   const db = migrationPool();
-  const kc = await keycloakAdmin();
-  const usernames = [], contexts = [], subjects = [];
+  const contexts = [], subjects = [];
   let rubricId,definition;
 
   async function page() {
@@ -32,8 +31,7 @@ export async function createFixture(browser) {
   async function actor(role,name,username,changePassword = true) {
     const password = key();
     const updatedPassword = key();
-    const record = await provisionIdentity(kc,db,{ username,name,password,role });
-    usernames.push(record.subject);
+    const record = await provisionIdentity(db,{ username,name,password,role });
     const session = { ...record,username,page:await page() };
     await enter(session.page,username,password);
     const assertSession = () => expect.poll(() => session.page.request.get('/api/me').then(response => response.status())).toBe(200);
@@ -172,7 +170,6 @@ export async function createFixture(browser) {
     async close() {
       try {
         for (const context of contexts) await context.close();
-        for (const subject of usernames) await kc('/users/' + subject,'DELETE');
         for (const subject of subjects) await fake(subject,'reset');
       } finally { await db.end(); }
     }

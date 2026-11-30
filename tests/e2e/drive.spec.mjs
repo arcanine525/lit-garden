@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { keycloakAdmin, provisionIdentity } from '../../infra/keycloak/bootstrap.mjs';
+import { provisionIdentity } from '../../infra/auth/bootstrap.mjs';
 import { migrationPool } from '../../infra/db/migrate.mjs';
 import { prepareWorkspace, storeCandidate } from '../../src/server/drive/storage.ts';
 import { enter, key, origin, setPassword } from './auth-fixture.mjs';
@@ -18,7 +18,6 @@ const call = async (sub, action, args = {}) => {
 test('T14 Drive connection checks identity and retries a pinned folder, serving private bytes through the app', async ({ browser }) => {
   test.setTimeout(90_000);
   const db = migrationPool();
-  const admin = await keycloakAdmin();
   const accounts = [], contexts = [];
   const slug = randomBytes(6).toString('hex');
   const sub = 'owner_' + slug, anotherSub = 'other_' + slug;
@@ -29,7 +28,7 @@ test('T14 Drive connection checks identity and retries a pinned folder, serving 
   async function login(role, name) {
     const username = 'drive_' + name + '_' + slug;
     const password = key();
-    const identity = await provisionIdentity(admin,db,{ username,name,role,password });
+    const identity = await provisionIdentity(db,{ username,name,role,password });
     accounts.push(identity);
     const context = await browser.newContext({ baseURL: origin });
     contexts.push(context);
@@ -225,7 +224,6 @@ test('T14 Drive connection checks identity and retries a pinned folder, serving 
       await db.query('DELETE FROM garden.students WHERE id=ANY($1)',[ids]);
       await db.query('DELETE FROM garden.teachers WHERE id=ANY($1)',[ids]);
       await db.query('DELETE FROM garden.users WHERE id=ANY($1)',[ids]);
-      for (const account of accounts) await admin('/users/' + account.subject,'DELETE');
       for (const subject of [sub,anotherSub]) await call(subject,'reset');
     } finally {
       await db.end();

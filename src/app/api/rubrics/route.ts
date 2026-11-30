@@ -1,5 +1,5 @@
 import { uuidPattern } from '../../../server/auth/identity-operations';
-import { appOrigin } from '../../../server/auth/oidc';
+import { appOrigin } from '../../../server/auth/origin';
 import { sessionUser } from '../../../server/auth/session';
 import { changeRubric, listRubrics } from '../../../server/rubrics/catalog';
 import { parseRubric, RubricError } from '../../../server/rubrics/definition';

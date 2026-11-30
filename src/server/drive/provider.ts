@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import * as oidc from 'openid-client';
-import { appOrigin } from '../auth/oidc';
+import { appOrigin } from '../auth/origin';
 import { requiredEnv } from '../config';
 
 export const folderMime = 'application/vnd.google-apps.folder';

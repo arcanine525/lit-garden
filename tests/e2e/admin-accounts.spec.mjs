@@ -1,30 +1,25 @@
-import { execFile } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { promisify } from 'node:util';
 import { expect, test } from '@playwright/test';
-import { keycloakAdmin, provisionIdentity } from '../../infra/keycloak/bootstrap.mjs';
+import { provisionIdentity } from '../../infra/auth/bootstrap.mjs';
 import { migrationPool } from '../../infra/db/migrate.mjs';
 import { enter, key, origin, setPassword } from './auth-fixture.mjs';
 
-const compose = (...args) => promisify(execFile)('docker', ['compose', '--env-file', '.env.local', ...args]);
 const call = (page, data) => page.request.post('/api/admin/accounts', {
   data, headers: { Origin: origin }
 });
 
-test('T09 provisions accounts, revokes a reset session, and reconciles a Keycloak timeout', async ({ browser }) => {
+test('T09 provisions accounts, revokes a reset session, and suspends and restores teacher access', async ({ browser }) => {
   test.setTimeout(70_000);
   const db = migrationPool();
-  const admin = await keycloakAdmin();
   const identities = [];
   const browsers = [];
   const usernames = [];
-  let paused = false;
 
   async function seed(role) {
     const username = `iam_${randomBytes(6).toString('hex')}`;
     usernames.push(username);
     const password = key();
-    const identity = await provisionIdentity(admin, db, { username, name: `Vai trò ${role}`, role, password });
+    const identity = await provisionIdentity(db, { username, name: `Vai trò ${role}`, role, password });
     identities.push(identity);
     const context = await browser.newContext({ baseURL: origin });
     browsers.push(context);
@@ -68,8 +63,8 @@ test('T09 provisions accounts, revokes a reset session, and reconciles a Keycloa
     const issued = await created.json();
     expect(issued.operation.state).toBe('committed');
     expect(typeof issued.temporaryPassword).toBe('string');
-    const [keycloakIssued] = await admin(`/users?exact=true&username=${username}`);
-    expect(keycloakIssued.requiredActions).toContain('UPDATE_PASSWORD');
+    const temporary = async id => (await db.query('SELECT temporary FROM garden.local_credentials WHERE user_id=$1',[id])).rows[0].temporary;
+    expect(await temporary(issued.operation.accountId)).toBe(true);
     const repeated = await (await call(operator.page, create)).json();
     expect(repeated.operation.id).toBe(issued.operation.id);
     expect(repeated).not.toHaveProperty('temporaryPassword');
@@ -106,8 +101,7 @@ test('T09 provisions accounts, revokes a reset session, and reconciles a Keycloa
     await expect(resetDialog).not.toBeVisible();
     await expect(resetButton).toBeFocused();
     expect((await student.page.request.get('/api/me')).status()).toBe(401);
-    const studentProfile = await admin(`/users/${student.identity.subject}`);
-    expect(studentProfile.requiredActions).toContain('UPDATE_PASSWORD');
+    expect(await temporary(student.identity.id)).toBe(true);
     const studentContext = await browser.newContext({ baseURL: origin });
     browsers.push(studentContext);
     const freshStudent = await studentContext.newPage();
@@ -115,45 +109,25 @@ test('T09 provisions accounts, revokes a reset session, and reconciles a Keycloa
     await setPassword(freshStudent, key());
     await expect.poll(async () => (await freshStudent.request.get('/api/me')).status()).toBe(200);
 
-    const roleBefore = await admin(`/users/${teacherA.identity.subject}`);
-    expect(roleBefore.enabled).toBe(true);
-    await compose('pause', 'keycloak');
-    paused = true;
-    let apiSettled = false;
-    const suspended = call(operator.page, {
-      kind: 'suspend_teacher', userId: teacherA.identity.id, key: randomUUID()
-    }).finally(() => { apiSettled = true; });
-    await expect.poll(async () => (await teacherA.page.request.get('/api/me')).status()).toBe(401);
-    expect(apiSettled).toBe(false);
-    expect((await teacherB.page.request.get('/api/me')).status()).toBe(200);
-    const partial = await suspended;
-    expect(partial.status()).toBe(202);
-    const pending = await partial.json();
-    expect(pending.operation.state).toBe('unknown');
-    await compose('unpause', 'keycloak');
-    paused = false;
-    expect((await admin(`/users/${teacherA.identity.subject}`)).enabled).toBe(true);
-    await operator.page.getByRole('link', { name:'Quản lý tài khoản' }).click();
-    const retry = operator.page.getByRole('button', { name: 'Thử đồng bộ Keycloak' });
-    await expect(retry).toHaveCount(1);
-    await retry.click();
-    await expect(operator.page.getByRole('status')).toContainText('Đã lưu thay đổi.');
-    expect((await admin(`/users/${teacherA.identity.subject}`)).enabled).toBe(false);
-    expect(await admin(`/users/${teacherA.identity.subject}/sessions`)).toEqual([]);
+    const suspended = await call(operator.page, { kind:'suspend_teacher',userId:teacherA.identity.id,key:randomUUID() });
+    expect(suspended.status()).toBe(200);
+    const toggle = await suspended.json();
+    expect(toggle.operation.state).toBe('committed');
+    expect((await teacherA.page.request.get('/api/me')).status()).toBe(401);
     expect((await teacherB.page.request.get('/api/me')).status()).toBe(200);
 
     const restored = await call(operator.page, { kind: 'resume_teacher', userId: teacherA.identity.id, key: randomUUID() });
     expect(restored.status()).toBe(200);
-    expect((await admin(`/users/${teacherA.identity.subject}`)).enabled).toBe(true);
+    expect((await db.query('SELECT status FROM garden.users WHERE id=$1',[teacherA.identity.id])).rows[0].status).toBe('active');
     expect((await teacherA.page.request.get('/api/me')).status()).toBe(401);
     const checks = await db.query(`
       SELECT action_code,outcome,actor_id,target_id,occurred_at
       FROM garden.audit_events WHERE identity_operation_id=ANY($1) ORDER BY id
-    `, [[issued.operation.id, resetResult.operation.id, pending.operation.id]]);
+    `, [[issued.operation.id, resetResult.operation.id, toggle.operation.id]]);
     expect(checks.rows.map(row => [row.action_code, row.outcome])).toEqual([
       ['PROVISION', 'requested'], ['PROVISION', 'success'],
       ['RESET', 'requested'], ['RESET', 'success'],
-      ['SUSPEND', 'requested'], ['SUSPEND', 'unknown'], ['SUSPEND', 'success']
+      ['SUSPEND', 'requested'], ['SUSPEND', 'success']
     ]);
     expect(checks.rows.every(row => row.actor_id === operator.identity.id && row.target_id && row.occurred_at)).toBe(true);
 
@@ -172,7 +146,6 @@ test('T09 provisions accounts, revokes a reset session, and reconciles a Keycloa
     expect(staleAuth.status()).toBe(403);
     expect(await staleAuth.json()).toEqual({ error: 'REAUTH_REQUIRED' });
   } finally {
-    if (paused) await compose('unpause', 'keycloak');
     try {
       for (const context of browsers) await context.close();
       const { rows } = await db.query('SELECT id,username FROM garden.users WHERE username=ANY($1)', [usernames]);
@@ -183,10 +156,6 @@ test('T09 provisions accounts, revokes a reset session, and reconciles a Keycloa
       await db.query('DELETE FROM garden.students WHERE id=ANY($1)', [ids]);
       await db.query('DELETE FROM garden.teachers WHERE id=ANY($1)', [ids]);
       await db.query('DELETE FROM garden.users WHERE id=ANY($1)', [ids]);
-      for (const username of usernames) {
-        const [user] = await admin(`/users?exact=true&username=${username}`);
-        if (user) await admin(`/users/${user.id}`, 'DELETE');
-      }
     } finally {
       await db.end();
     }

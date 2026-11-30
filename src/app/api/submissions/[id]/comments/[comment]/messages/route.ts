@@ -1,4 +1,4 @@
-import { appOrigin } from '../../../../../../../server/auth/oidc';
+import { appOrigin } from '../../../../../../../server/auth/origin';
 import { currentSession } from '../../../../../../../server/auth/session';
 import { driveFailure, driveJson } from '../../../../../../../server/drive/http';
 import { isId } from '../../../../../../../server/student-drafts/http';

@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { keycloakAdmin, provisionIdentity } from '../../infra/keycloak/bootstrap.mjs';
+import { provisionIdentity } from '../../infra/auth/bootstrap.mjs';
 import { migrationPool } from '../../infra/db/migrate.mjs';
 import { enter, key, origin, setPassword } from './auth-fixture.mjs';
 
@@ -33,7 +33,6 @@ const list = async page => {
 test('T12 shared rubric has immutable revisions, a read-only catalog and retirement', async ({ browser, request }) => {
   test.setTimeout(70_000);
   const db = migrationPool();
-  const admin = await keycloakAdmin();
   const accounts = [];
   const contexts = [];
   const tag = randomBytes(6).toString('hex');
@@ -44,7 +43,7 @@ test('T12 shared rubric has immutable revisions, a read-only catalog and retirem
   async function signIn(role) {
     const username = `${role}_${tag}`;
     const password = key();
-    const account = await provisionIdentity(admin, db, { username, name: role, role, password });
+    const account = await provisionIdentity(db, { username, name: role, role, password });
     accounts.push(account);
     const context = await browser.newContext({ baseURL: origin });
     contexts.push(context);
@@ -151,7 +150,6 @@ test('T12 shared rubric has immutable revisions, a read-only catalog and retirem
       await db.query('DELETE FROM garden.students WHERE id=ANY($1)', [ids]);
       await db.query('DELETE FROM garden.teachers WHERE id=ANY($1)', [ids]);
       await db.query('DELETE FROM garden.users WHERE id=ANY($1)', [ids]);
-      for (const account of accounts) await admin(`/users/${account.subject}`, 'DELETE');
     } finally {
       await db.end();
     }

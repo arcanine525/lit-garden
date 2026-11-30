@@ -1,4 +1,4 @@
-import { appOrigin } from '../../../../../server/auth/oidc';
+import { appOrigin } from '../../../../../server/auth/origin';
 import { driveFailure, driveJson, markdownAttachment } from '../../../../../server/drive/http';
 import { formatDraftMarkdown } from '../../../../../shared/draft-markdown';
 import { readDraft } from '../../../../../server/student-drafts/access';

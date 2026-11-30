@@ -2,7 +2,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { keycloakAdmin, provisionIdentity } from '../../infra/keycloak/bootstrap.mjs';
+import { provisionIdentity } from '../../infra/auth/bootstrap.mjs';
 import { migrationPool } from '../../infra/db/migrate.mjs';
 import { enter, key, origin, setPassword } from './auth-fixture.mjs';
 
@@ -12,7 +12,6 @@ const nav = page => page.getByRole('navigation', { name: 'Điều hướng chín
 test('T15 responsive role shell, local fonts, keyboard dialogs, and loading retry', async ({ browser }) => {
   test.setTimeout(70_000);
   const db = migrationPool();
-  const keycloak = await keycloakAdmin();
   const tag = randomBytes(6).toString('hex');
   const contexts = [], accounts = [];
   let classId, releaseLoad, releaseArchive;
@@ -25,7 +24,7 @@ test('T15 responsive role shell, local fonts, keyboard dialogs, and loading retr
     const username = `shell_${role}_${tag}`;
     const password = key();
     const name = { teacher: 'Cô An', student: 'Bình', admin: 'Quản trị viên' }[role];
-    accounts.push(await provisionIdentity(keycloak,db,{ name, username, role, password }));
+    accounts.push(await provisionIdentity(db,{ name, username, role, password }));
     await enter(page,username,password);
     await expect.poll(async () => page.evaluate(async () => {
       await document.fonts.ready;
@@ -168,7 +167,6 @@ test('T15 responsive role shell, local fonts, keyboard dialogs, and loading retr
       await db.query('DELETE FROM garden.students WHERE id=ANY($1)',[ids]);
       await db.query('DELETE FROM garden.teachers WHERE id=ANY($1)',[ids]);
       await db.query('DELETE FROM garden.users WHERE id=ANY($1)',[ids]);
-      for (const account of accounts) await keycloak('/users/' + account.subject,'DELETE');
     } finally {
       await db.end();
     }

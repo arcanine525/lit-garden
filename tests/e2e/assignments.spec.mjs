@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { keycloakAdmin, provisionIdentity } from '../../infra/keycloak/bootstrap.mjs';
+import { provisionIdentity } from '../../infra/auth/bootstrap.mjs';
 import { migrationPool } from '../../infra/db/migrate.mjs';
 import { enter, key, origin, setPassword } from './auth-fixture.mjs';
 
@@ -16,7 +16,6 @@ const form = {
 test('T17 autosaves an assignment, publishes all verified objects and keeps a rubric snapshot', async ({ browser }) => {
   test.setTimeout(90_000);
   const db = migrationPool();
-  const kc = await keycloakAdmin();
   const slug = randomBytes(6).toString('hex');
   const subject = 'publish_' + slug;
   const rubric = randomUUID();
@@ -39,7 +38,7 @@ test('T17 autosaves an assignment, publishes all verified objects and keeps a ru
   async function signIn(role, suffix) {
     const username = 'assign_' + suffix + '_' + slug;
     const password = key();
-    const account = await provisionIdentity(kc,db,{ name:suffix, username, role, password });
+    const account = await provisionIdentity(db,{ name:suffix, username, role, password });
     accounts.push(account);
     const context = await browser.newContext({ baseURL:origin });
     contexts.push(context);
@@ -217,7 +216,6 @@ test('T17 autosaves an assignment, publishes all verified objects and keeps a ru
       await db.query('DELETE FROM garden.students WHERE id=ANY($1)',[ids]);
       await db.query('DELETE FROM garden.teachers WHERE id=ANY($1)',[ids]);
       await db.query('DELETE FROM garden.users WHERE id=ANY($1)',[ids]);
-      for (const account of accounts) await kc('/users/' + account.subject,'DELETE');
       await fixture('reset');
     } finally { await db.end(); }
   }

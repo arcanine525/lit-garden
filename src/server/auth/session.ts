@@ -2,10 +2,10 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { database } from '../db';
-import { appOrigin } from './oidc';
+import { appOrigin } from './origin';
 
 export const sessionCookie = 'garden_session';
-export const flowCookie = 'garden_oidc';
+export const flowCookie = 'garden_password_change';
 const sessionTtl = 8 * 60 * 60;
 export const attemptTtl = 10 * 60;
 const randomHandle = () => randomBytes(32).toString('base64url');
@@ -18,7 +18,6 @@ type SessionUser = {
   display_name: string;
   role: 'admin' | 'teacher' | 'student';
 };
-type Attempt = { state: string; nonce: string; verifier: string };
 
 export function setAuthCookie(response: NextResponse, name: string, value: string, maxAge: number) {
   response.cookies.set(name, value, {
@@ -27,34 +26,14 @@ export function setAuthCookie(response: NextResponse, name: string, value: strin
   response.headers.set('Cache-Control', 'no-store');
 }
 
-export async function saveAttempt({ state, nonce, verifier }: Attempt) {
-  const handle = randomHandle();
-  await database().query('DELETE FROM garden.oidc_attempts WHERE expires_at <= now()');
-  await database().query(`
-    INSERT INTO garden.oidc_attempts(handle_digest, state, nonce, verifier, expires_at)
-    VALUES ($1, $2, $3, $4, now() + $5 * interval '1 second')
-  `, [digest(handle), state, nonce, verifier, attemptTtl]);
-  return handle;
-}
-
-export async function consumeAttempt(handle: string, state: string) {
-  if (!validHandle(handle)) return null;
-  const { rows } = await database().query<Attempt>(`
-    DELETE FROM garden.oidc_attempts
-    WHERE handle_digest=$1 AND state=$2 AND expires_at > now()
-    RETURNING state, nonce, verifier
-  `, [digest(handle), state]);
-  return rows[0] ?? null;
-}
-
-export async function createSession(userId: string, authEpoch: string, authTime: number) {
+export async function createSession(userId: string, authEpoch: string) {
   const handle = randomHandle();
   await database().query('DELETE FROM garden.app_sessions WHERE expires_at <= now()');
   const result = await database().query(`
     INSERT INTO garden.app_sessions(handle_digest, user_id, auth_epoch, expires_at, authenticated_at)
-    SELECT $1, id, auth_epoch, now() + $4 * interval '1 second', to_timestamp($5)
+    SELECT $1, id, auth_epoch, now() + $4 * interval '1 second', now()
     FROM garden.users WHERE id=$2 AND auth_epoch=$3 AND status='active'
-  `, [digest(handle), userId, authEpoch, sessionTtl, authTime]);
+  `, [digest(handle), userId, authEpoch, sessionTtl]);
   return result.rowCount === 1 ? { handle, maxAge: sessionTtl } : null;
 }
 
@@ -71,6 +50,7 @@ export async function currentSession() {
       COALESCE(session.authenticated_at > now() - interval '5 minutes', false) AS recent_auth
     FROM garden.app_sessions AS session JOIN garden.users ON users.id=session.user_id
     WHERE session.handle_digest=$1 AND session.expires_at>now()
+      AND EXISTS (SELECT 1 FROM garden.local_credentials WHERE user_id=users.id AND NOT temporary)
       AND session.auth_epoch=users.auth_epoch AND users.status='active'
   `, [digest(handle)]);
   if (!rows[0]) return null;
@@ -78,7 +58,11 @@ export async function currentSession() {
   return { user, recentAuth: recent_auth, sessionDigest: digest(handle) };
 }
 
-export async function revokeSession(handle: string | undefined) {
-  if (!handle || !validHandle(handle)) return;
-  await database().query('DELETE FROM garden.app_sessions WHERE handle_digest=$1', [digest(handle)]);
+export async function revokeLoginCookies(session: string | undefined, change: string | undefined) {
+  if (session && validHandle(session)) {
+    await database().query('DELETE FROM garden.app_sessions WHERE handle_digest=$1', [digest(session)]);
+  }
+  if (change && validHandle(change)) {
+    await database().query('DELETE FROM garden.password_changes WHERE handle_digest=$1', [digest(change)]);
+  }
 }

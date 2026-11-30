@@ -52,7 +52,6 @@ case "${1:-}" in
     compose up -d --wait
     # Values are local configuration produced by setup or supplied by the developer.
     . ./.env.local
-    wait_for 'Keycloak OIDC discovery' "$KEYCLOAK_ISSUER/.well-known/openid-configuration"
     wait_for 'Drive mock' "$DRIVE_MOCK_URL/health"
     ;;
   down)

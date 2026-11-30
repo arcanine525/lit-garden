@@ -5,7 +5,7 @@ import {
 import { isUsername } from '../../../server/classes/csv';
 import { sessionUser } from '../../../server/auth/session';
 import { uuidPattern } from '../../../server/auth/identity-operations';
-import { appOrigin } from '../../../server/auth/oidc';
+import { appOrigin } from '../../../server/auth/origin';
 
 const json = (body: unknown, status = 200) => Response.json(body, {
   status, headers: { 'Cache-Control': 'no-store' }

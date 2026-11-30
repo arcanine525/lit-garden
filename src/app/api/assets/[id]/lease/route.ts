@@ -1,4 +1,4 @@
-import { appOrigin } from '../../../../../server/auth/oidc';
+import { appOrigin } from '../../../../../server/auth/origin';
 import { currentSession } from '../../../../../server/auth/session';
 import { uuidPattern } from '../../../../../server/auth/identity-operations';
 import { driveFailure, driveJson } from '../../../../../server/drive/http';

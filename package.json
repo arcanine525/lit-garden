@@ -11,7 +11,7 @@
     "build": "next build",
     "start": "next start --hostname 127.0.0.1 --port 3000",
     "typecheck": "next typegen && tsc --noEmit",
-    "auth:bootstrap": "node --env-file-if-exists=.env.local infra/keycloak/bootstrap.mjs",
+    "auth:bootstrap": "node --env-file-if-exists=.env.local infra/auth/bootstrap.mjs",
     "db:migrate": "node --env-file-if-exists=.env.local infra/db/migrate.mjs",
     "test:db": "node --env-file-if-exists=.env.local --test tests/integration/*.test.mjs",
     "test:e2e": "playwright test",

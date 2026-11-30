@@ -1,5 +1,5 @@
 import { currentSession } from '../auth/session';
-import { appOrigin } from '../auth/oidc';
+import { appOrigin } from '../auth/origin';
 import { DriveError } from './provider';
 
 export const privateHeaders = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff' };

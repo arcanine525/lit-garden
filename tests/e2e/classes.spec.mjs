@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from '@playwright/test';
-import { keycloakAdmin, provisionIdentity } from '../../infra/keycloak/bootstrap.mjs';
+import { provisionIdentity } from '../../infra/auth/bootstrap.mjs';
 import { migrationPool } from '../../infra/db/migrate.mjs';
 import { enter, key, origin, setPassword } from './auth-fixture.mjs';
 
@@ -30,7 +30,6 @@ async function spareServer() {
 test('T10 two teachers, shared student enrollment, CSV validation and crash recovery', async ({ browser }) => {
   test.setTimeout(90_000);
   const db = migrationPool();
-  const admin = await keycloakAdmin();
   const contexts = [];
   const usernames = [];
   const teachers = [];
@@ -57,7 +56,7 @@ test('T10 two teachers, shared student enrollment, CSV validation and crash reco
     const username = `gv_${label.toLowerCase()}_${slug}`;
     usernames.push(username);
     const password = key();
-    const identity = await provisionIdentity(admin, db, { username, name: `Cô ${label}`, role: 'teacher', password });
+    const identity = await provisionIdentity(db, { username, name: `Cô ${label}`, role: 'teacher', password });
     teachers.push(identity.id);
     return signIn(username, password);
   }
@@ -163,9 +162,9 @@ test('T10 two teachers, shared student enrollment, CSV validation and crash reco
     await expect.poll(async () => (await fetch(`${spare.url}/api/health`).catch(() => ({ status: 0 }))).status).toBe(200);
     pending = call(b, { action: 'import_csv', source: recoverySource, batch }, spare.url + '/api/classes').catch(() => null);
     const linked = async () => (await db.query(`
-      SELECT operation.id,operation.keycloak_user_id,account.id AS account_id
+      SELECT operation.id,account.id AS account_id
       FROM garden.identity_operations operation JOIN garden.users account ON account.id=operation.target_user_id
-      WHERE account.username=$1 AND operation.state='keycloak_linked'
+      WHERE account.username=$1 AND operation.state='reserved'
     `, [interrupted])).rows[0];
     await expect.poll(linked).toBeTruthy();
     const pin = await linked();
@@ -190,8 +189,7 @@ test('T10 two teachers, shared student enrollment, CSV validation and crash reco
     expect(retry.rows[0].state).toBe('created');
     expect(retry.rows[0].operationId).toBe(pin.id);
     expect(retry.rows[0].temporaryPassword).toBeTruthy();
-    const providerUsers = await admin(`/users?exact=true&username=${interrupted}`);
-    expect(providerUsers.map(user => user.id)).toEqual([pin.keycloak_user_id]);
+    expect((await db.query('SELECT user_id FROM garden.local_credentials WHERE user_id=$1',[pin.account_id])).rowCount).toBe(1);
     expect((await db.query('SELECT 1 FROM garden.memberships WHERE class_id=$1 AND student_id=$2',
       [classB.classId, pin.account_id])).rowCount).toBe(1);
     const recoveryReplay = await collect(await call(b, { action: 'import_csv', source: recoverySource, batch, line: 2 }));
@@ -213,10 +211,6 @@ test('T10 two teachers, shared student enrollment, CSV validation and crash reco
       await db.query('DELETE FROM garden.students WHERE id=ANY($1)', [ids]);
       await db.query('DELETE FROM garden.teachers WHERE id=ANY($1)', [ids]);
       await db.query('DELETE FROM garden.users WHERE id=ANY($1)', [ids]);
-      for (const username of usernames) {
-        const [user] = await admin(`/users?exact=true&username=${username}`);
-        if (user) await admin(`/users/${user.id}`, 'DELETE');
-      }
     } finally {
       await db.end();
     }

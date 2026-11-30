@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('T06: loads the application and verifies PostgreSQL, Keycloak OIDC and the local Drive mock', async ({ page, request }) => {
+test('T06: loads the application and verifies PostgreSQL login and the local Drive mock', async ({ page, request }) => {
   await page.goto('/');
   await expect(page).toHaveTitle('Đăng nhập · Vườn Văn');
   await expect(page.getByRole('heading', { name: 'Vào khu vườn của mình' })).toBeVisible();
@@ -19,6 +19,6 @@ test('T06: loads the application and verifies PostgreSQL, Keycloak OIDC and the 
   expect(response.status()).toBe(200);
   expect(response.headers()['cache-control']).toBe('no-store');
   expect(await response.json()).toEqual({
-    status: 'ready', checks: { database: true, oidc: true, driveMock: true }
+    status: 'ready', checks: { database: true, driveMock: true }
   });
 });

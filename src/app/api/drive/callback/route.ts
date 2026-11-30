@@ -1,4 +1,4 @@
-import { appOrigin } from '../../../../server/auth/oidc';
+import { appOrigin } from '../../../../server/auth/origin';
 import { captureDriveAuthorization } from '../../../../server/drive/connection';
 import { driveActor, privateHeaders } from '../../../../server/drive/http';
 import { DriveError } from '../../../../server/drive/provider';

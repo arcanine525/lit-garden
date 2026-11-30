@@ -2,7 +2,7 @@ import { createHash, createHmac, randomBytes } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { database } from '../db';
 import { requiredEnv } from '../config';
-import { userManagement } from '../auth/iam';
+import { issueTemporaryPassword } from '../../../infra/auth/password';
 import { grantRecipients } from '../assignments/recipients';
 import { fenceStudentWrites } from '../student-drafts/policy';
 import { fenceReplyWrites, fenceReviewWrites } from '../reviews/policy';
@@ -192,7 +192,7 @@ export function approveEnrollment(teacher: string, requestId: string) {
   });
 }
 
-type Provision = { id: string; target_user_id: string; request_digest: string; state: string; keycloak_user_id: string | null };
+type Provision = { id: string; target_user_id: string; request_digest: string; state: string };
 type StudentInput = { name: string; username: string; classId: string };
 const digestInput = (input: StudentInput) => createHash('sha256').update(JSON.stringify([input.classId, input.username, input.name])).digest('hex');
 
@@ -204,7 +204,7 @@ export async function provisionStudent(teacher: string, key: string, input: Stud
       await activeTeacher(connection, teacher);
       await ownedClass(connection, teacher, classId);
       const prior = await connection.query<Provision>(`
-        SELECT id,target_user_id,request_digest,state,keycloak_user_id FROM garden.identity_operations
+        SELECT id,target_user_id,request_digest,state FROM garden.identity_operations
         WHERE actor_id=$1 AND idempotency_key=$2 AND kind='create_student'
       `, [teacher, key]);
       const retry = prior.rows[0];
@@ -214,16 +214,14 @@ export async function provisionStudent(teacher: string, key: string, input: Stud
         return retry;
       }
       const { rows } = await connection.query<{ id: string }>(`
-        WITH candidate AS (SELECT gen_random_uuid() AS id)
-        INSERT INTO garden.users(id,oidc_issuer,oidc_subject,username,display_name,role,status)
-        SELECT id,$1,'provisioning:'||id::text,$2,$3,'student','provisioning' FROM candidate
+        INSERT INTO garden.users(username,display_name,role,status) VALUES ($1,$2,'student','provisioning')
         ON CONFLICT (username) DO NOTHING RETURNING id
-      `, [requiredEnv('KEYCLOAK_ISSUER'), username, name]);
+      `, [username, name]);
       if (!rows[0]) return undefined;
       const inserted = await connection.query<Provision>(`
         INSERT INTO garden.identity_operations(actor_id,target_user_id,kind,idempotency_key,intended_class_id,request_digest)
         VALUES($1,$2,'create_student',$3,$4,$5)
-        RETURNING id,target_user_id,request_digest,state,keycloak_user_id
+        RETURNING id,target_user_id,request_digest,state
       `, [teacher, rows[0].id, key, classId, digest]);
       return inserted.rows[0];
     });
@@ -238,24 +236,17 @@ export async function provisionStudent(teacher: string, key: string, input: Stud
       'SELECT pg_try_advisory_lock(hashtextextended($1, 9018)) AS acquired', [operation.id]);
     if (!rows[0]?.acquired) return { state: 'pending', operationId: operation.id };
     const current = await lock.query<Provision>(
-      'SELECT id,target_user_id,request_digest,state,keycloak_user_id FROM garden.identity_operations WHERE id=$1', [operation.id]);
+      'SELECT id,target_user_id,request_digest,state FROM garden.identity_operations WHERE id=$1', [operation.id]);
     operation = current.rows[0];
     if (operation.state === 'committed') return { state: 'created', operationId: operation.id };
-    const password = randomBytes(18).toString('base64url');
-    const iam = await userManagement();
-    const subject = await iam.provisionStudent(operation.target_user_id, username, name, password, operation.keycloak_user_id);
-    await lock.query(`
-      UPDATE garden.identity_operations SET keycloak_user_id=$2,state='keycloak_linked'
-      WHERE id=$1
-    `, [operation.id, subject]);
     const completed = operation;
-    await tx(async connection => {
+    const password = await tx(async connection => {
       await activeTeacher(connection, teacher);
       await ownedClass(connection, teacher, classId);
       const updated = await connection.query(`
-        UPDATE garden.users SET oidc_subject=$2,status='active'
+        UPDATE garden.users SET status='active'
         WHERE id=$1 AND status='provisioning'
-      `, [completed.target_user_id, subject]);
+      `, [completed.target_user_id]);
       if (updated.rowCount !== 1) throw new RosterError(409, 'STATE_CHANGED');
       await connection.query('INSERT INTO garden.students(id) VALUES($1)', [completed.target_user_id]);
       await connection.query(`
@@ -267,11 +258,11 @@ export async function provisionStudent(teacher: string, key: string, input: Stud
         INSERT INTO garden.audit_events(actor_id,action_code,target_kind,target_id,identity_operation_id,outcome)
         VALUES ($1,'PROVISION','user',$2,$3,'success')
       `, [teacher, completed.target_user_id, completed.id]);
+      return issueTemporaryPassword(connection,completed.target_user_id);
     }, lock);
     return { state: 'created', operationId: operation.id, temporaryPassword: password };
   } catch {
-    // The reservation and any verified provider subject survive an RPC failure.
-    // Reusing the same key reconciles the exact account before issuing credentials.
+    // The reservation survives rollback. A retry completes the same account.
     return { state: 'pending', operationId: operation?.id };
   } finally {
     lock.release(true);

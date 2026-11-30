@@ -1,14 +1,10 @@
-import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { promisify } from 'node:util';
 import { parse } from 'csv-parse/sync';
 import { expect, test } from '@playwright/test';
-import { keycloakAdmin } from '../../infra/keycloak/bootstrap.mjs';
 import { enter, key, origin, setPassword } from './auth-fixture.mjs';
 import { post, responseBody, withStudentWork, writeSource } from './student-work-fixture.mjs';
 import { overlap } from './transaction-fixture.mjs';
 
-const compose = action => promisify(execFile)('docker',['compose','--env-file','.env.local',action,'keycloak']);
 const classes = (owner,data) => post(owner.page,'/api/classes',data);
 const get = async (actor,path) => responseBody(await actor.page.request.get(path));
 const mutate = async (actor,path,data,status = 200) => responseBody(await post(actor.page,path,data),status);
@@ -279,7 +275,7 @@ test('T33 two Drive tenants, Q01-B, archived history and membership boundaries',
   });
 });
 
-test('T33 Keycloak timeout closes teacher A sessions while teacher B remains independent', async ({ browser }) => {
+test('T33 Suspension closes teacher A sessions while teacher B remains independent', async ({ browser }) => {
   test.setTimeout(130_000);
   await withStudentWork(browser,async ({ student,teacher:a,admin,db,fake,tag,publish,provision,connectDrive,classroom:roomA }) => {
     const b = await provision('teacher','suspension_b');
@@ -320,31 +316,18 @@ test('T33 Keycloak timeout closes teacher A sessions while teacher B remains ind
     await hiddenPage(admin,resultUrl,'Bài của giáo viên A');
     await admin.page.goto('/admin/accounts');
 
-    let paused = false;
-    try {
-      await compose('pause');
-      paused = true;
-      const operation = admin.page.waitForResponse(response => response.url() === origin + '/api/admin/accounts' &&
-        response.request().method() === 'POST' && response.request().postDataJSON()?.kind === 'suspend_teacher',{ timeout:20_000 });
-      await aAccount.getByRole('button',{ name:'Khóa tài khoản' }).click();
-      await expect.poll(() => a.page.request.get('/api/me').then(response => response.status())).toBe(401);
-      for (const path of [source(v1.id),publishedFile(v1.id,release.id),grading.thread,assignmentA.api,aLibrary.path,'/api/reviews/grades']) {
-        expect((await a.page.request.get(path)).status()).toBe(401);
-      }
-      expect((await post(a.page,closedA.api,{ action:'reopen',expectedVersion:close.version })).status()).toBe(401);
-      expect((await operation).status()).toBe(202);
-      await expect(aAccount).toContainText('Đã khóa');
-      await expect(admin.page.getByText('Đã ghi thay đổi quyền trong ứng dụng. Chờ đồng bộ Keycloak.')).toBeVisible();
-      expect((await b.page.request.get('/api/me')).status()).toBe(200);
-      expect((await student.page.request.get(source(v1.id))).status()).toBe(200);
-    } finally { if (paused) await compose('unpause'); }
-
-    const kc = await keycloakAdmin();
-    expect((await kc('/users/' + a.subject)).enabled).toBe(true);
-    await aAccount.getByRole('button',{ name:'Thử đồng bộ Keycloak' }).click();
-    await expect(aAccount.getByRole('button',{ name:'Mở khóa' })).toBeVisible();
-    expect((await kc('/users/' + a.subject)).enabled).toBe(false);
-    expect(await kc('/users/' + a.subject + '/sessions')).toEqual([]);
+    const operation = admin.page.waitForResponse(response => response.url() === origin + '/api/admin/accounts' &&
+      response.request().method() === 'POST' && response.request().postDataJSON()?.kind === 'suspend_teacher',{ timeout:20_000 });
+    await aAccount.getByRole('button',{ name:'Khóa tài khoản' }).click();
+    await expect.poll(() => a.page.request.get('/api/me').then(response => response.status())).toBe(401);
+    for (const path of [source(v1.id),publishedFile(v1.id,release.id),grading.thread,assignmentA.api,aLibrary.path,'/api/reviews/grades']) {
+      expect((await a.page.request.get(path)).status()).toBe(401);
+    }
+    expect((await post(a.page,closedA.api,{ action:'reopen',expectedVersion:close.version })).status()).toBe(401);
+    expect((await operation).status()).toBe(200);
+    await expect(aAccount).toContainText('Đã khóa');
+    expect((await b.page.request.get('/api/me')).status()).toBe(200);
+    expect((await student.page.request.get(source(v1.id))).status()).toBe(200);
     expect((await get(student,assignmentA.api)).accepting).toBe(true);
     expect((await student.page.request.get(assignmentA.draftApi + '?download=1')).status()).toBe(200);
     expect((await post(student.page,assignmentA.draftApi,writerA('Chặn ghi khi A bị khóa.','save'))).status()).toBe(409);

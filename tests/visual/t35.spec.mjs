@@ -15,7 +15,7 @@ test('T35 captures every approved scene from running application routes', async 
     const login = await fx.page();
     await login.goto('/');
     await expect(login.getByRole('heading',{ name:'Vào khu vườn của mình' })).toBeVisible();
-    await capture('login',login,'Keycloak login with empty username and password');
+    await capture('login',login,'Application login with empty username and password');
     const binh = await fx.actor('student','Bình','binh',false);
     await expect(binh.page.getByRole('heading',{ name:'Đổi mật khẩu',exact:true })).toBeVisible();
     await capture('password',binh.page,'Bình, first login and mandatory password update');
