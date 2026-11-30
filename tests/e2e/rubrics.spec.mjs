@@ -61,6 +61,7 @@ test('T12 shared rubric has immutable revisions, a read-only catalog and retirem
     const student = await signIn('student');
     await operator.getByRole('link', { name: 'Quản lý rubric mẫu' }).click();
     await operator.getByRole('button', { name: 'Tạo rubric', exact: true }).click();
+    await expect(operator.getByLabel('Tên rubric', { exact: true })).toBeFocused();
     await operator.getByLabel('Tên rubric', { exact: true }).fill(label);
     for (const [index, criterion] of criteria.entries()) {
       if (index) await operator.getByRole('button', { name: 'Thêm tiêu chí' }).click();
@@ -125,7 +126,15 @@ test('T12 shared rubric has immutable revisions, a read-only catalog and retirem
       .rejects.toMatchObject({ code: '23514' });
     expect((await list(teacher)).filter(item => item.id === rubricId)).toEqual([history[0]]);
 
-    await operator.getByRole('button', { name: 'Ngừng dùng', exact: true }).click();
+    const retireButton = operator.getByRole('button', { name: 'Ngừng dùng', exact: true });
+    await retireButton.click();
+    const retireDialog = operator.getByRole('dialog', { name: `Ngừng dùng rubric “${label}”?` });
+    await expect(retireDialog.getByRole('button', { name: 'Hủy', exact: true })).toBeFocused();
+    await operator.keyboard.press('Escape');
+    await expect(retireButton).toBeFocused();
+    expect((await list(teacher)).find(item => item.id === rubricId).retired).toBe(false);
+    await retireButton.press('Enter');
+    await retireDialog.getByRole('button', { name: 'Ngừng dùng rubric', exact: true }).click();
     await expect(operator.getByRole('status')).toHaveText('Đã ngừng dùng rubric.');
     expect((await post(operator, { ...retire, expectedRevision: 2 })).status()).toBe(200);
     await expect(db.query('UPDATE garden.rubric_templates SET retired=false WHERE id=$1 AND revision=2', [rubricId]))

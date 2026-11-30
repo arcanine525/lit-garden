@@ -33,6 +33,8 @@ export function ActionDialog({ trigger, title, detail, confirmLabel, cancelLabel
   return <>
     <button ref={opener} type="button" disabled={inactive} onClick={() => {
       setError('');
+      // WebKit can leave focus on the page when a button is tapped.
+      opener.current?.focus({ preventScroll: true });
       dialog.current?.showModal();
       cancel.current?.focus();
       onOpen?.();

@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Rubric, RubricCriterion, RubricLevel } from '../../server/rubrics/definition';
+import { ActionDialog } from '../action-dialog';
 
 const revisionKey = (rubric: Rubric) => `${rubric.id}:${rubric.revision}`;
 const point = (value: string) => new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(Number(value));
@@ -25,10 +26,28 @@ export function RubricCatalog({ initial, editable }: { initial: Rubric[]; editab
   const [draft, setDraft] = useState<Rubric | null>(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const titleField = useRef<HTMLInputElement>(null);
+  const createButton = useRef<HTMLButtonElement>(null);
+  const reviseButton = useRef<HTMLButtonElement>(null);
+  const rubricHeading = useRef<HTMLHeadingElement>(null);
+  const editing = draft !== null;
+  const returnTo = useRef<'create' | 'revise' | 'heading' | null>(null);
   const rubric = rubrics.find(item => revisionKey(item) === selected);
   const current = rubric && !rubric.retired && !rubrics.some(item => item.id === rubric.id && item.revision > rubric.revision);
+  const scale = rubric && <span className="rubric-scale">Thang chuẩn {point(rubric.definition.max)} điểm</span>;
+
+  useEffect(() => {
+    if (editing) {
+      titleField.current?.focus();
+    } else if (returnTo.current) {
+      const target = { create: createButton, revise: reviseButton, heading: rubricHeading }[returnTo.current];
+      target.current?.focus();
+      returnTo.current = null;
+    }
+  }, [editing, rubric]);
 
   function startNew() {
+    returnTo.current = 'create';
     setMessage('');
     setDraft({ id: crypto.randomUUID(), revision: 0, label: '', retired: false,
       definition: { max: '', criteria: [newCriterion()] } });
@@ -37,6 +56,7 @@ export function RubricCatalog({ initial, editable }: { initial: Rubric[]; editab
   async function change(action: 'create' | 'revise' | 'retire', target: Rubric) {
     setBusy(true);
     setMessage('');
+    let failureMessage = 'Chưa lưu được rubric. Hãy thử lại.';
     try {
       const response = await fetch('/api/rubrics', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -45,19 +65,21 @@ export function RubricCatalog({ initial, editable }: { initial: Rubric[]; editab
       });
       if (!response.ok) {
         const { error } = await response.json();
-        setMessage(error === 'RUBRIC_CHANGED' ? 'Rubric đã thay đổi. Tải lại trang để xem phiên bản mới.' :
+        failureMessage = error === 'RUBRIC_CHANGED' ? 'Rubric đã thay đổi. Tải lại trang để xem phiên bản mới.' :
           error === 'INVALID_RUBRIC' ? 'Mỗi tiêu chí cần tên, mức điểm khác nhau, mô tả và điểm tối đa lớn hơn 0.' :
-          'Chưa lưu được rubric. Hãy thử lại.');
-        return;
+          failureMessage;
+        throw Error(failureMessage);
       }
       const updated: Rubric = await response.json();
+      returnTo.current = 'heading';
       setRubrics(items => [...items.filter(item => revisionKey(item) !== revisionKey(updated)), updated]
         .sort(catalogOrder));
       setSelected(revisionKey(updated));
       setDraft(null);
       setMessage(action === 'retire' ? 'Đã ngừng dùng rubric.' : 'Đã lưu phiên bản rubric.');
     } catch {
-      setMessage('Chưa lưu được rubric. Hãy thử lại.');
+      if (action === 'retire') throw Error(failureMessage);
+      setMessage(failureMessage);
     } finally {
       setBusy(false);
     }
@@ -77,20 +99,25 @@ export function RubricCatalog({ initial, editable }: { initial: Rubric[]; editab
       {rubrics.map(item => {
         const key = revisionKey(item);
         const revisions = editable && rubrics.some(other => other.id === item.id && other.revision !== item.revision);
-        return <button type="button" key={key} aria-pressed={selected === key} disabled={busy} onClick={() => {
+        return <button type="button" key={key} aria-pressed={selected === key} disabled={busy || editing} onClick={() => {
           setSelected(key);
           setMessage('');
         }}>{item.label}{revisions ? ` · v${item.revision}` : ''}{item.retired ? ' · Đã ngừng dùng' : ''}</button>;
       })}
     </div>
-    {!rubrics.length && <p>Chưa có rubric.</p>}
-    {rubric && <section className="app-panel rubric-definition" aria-labelledby="rubric-name" key={selected}>
-      <header className="rubric-heading"><h2 id="rubric-name">{rubric.label}</h2>
-      <span className="rubric-scale">Thang chuẩn {point(rubric.definition.max)} điểm</span></header>
-      {editable && <span className="rubric-revision">Phiên bản {rubric.revision}{rubric.retired ? ' · Đã ngừng dùng' : ''}</span>}
+    {!rubrics.length && !editing && <p>Chưa có rubric.</p>}
+    {rubric && !editing && <section className={`app-panel rubric-definition${editable ? ' rubric-admin-definition' : ''}`} aria-labelledby="rubric-name" key={selected}>
+      <header className="rubric-heading"><h2 ref={rubricHeading} tabIndex={-1} id="rubric-name">{rubric.label}</h2>
+      {editable ? <div className="rubric-meta">{scale}
+        <span className="rubric-revision">Phiên bản {rubric.revision}{rubric.retired ? ' · Đã ngừng dùng' : ''}</span>
+      </div> : scale}</header>
       {editable && current && <div className="app-actions rubric-controls">
-        <button type="button" disabled={busy || !!draft} onClick={() => { setMessage(''); setDraft(rubric); }}>Tạo phiên bản mới</button>
-        <button type="button" disabled={busy || !!draft} onClick={() => change('retire', rubric)}>Ngừng dùng</button>
+        <button type="button" ref={reviseButton} disabled={busy} onClick={() => {
+          returnTo.current = 'revise'; setMessage(''); setDraft(rubric);
+        }}>Tạo phiên bản mới</button>
+        <ActionDialog trigger="Ngừng dùng" title={`Ngừng dùng rubric “${rubric.label}”?`}
+          detail="Giáo viên sẽ không thể chọn rubric này cho bài mới. Các bài đã giao vẫn giữ phiên bản đang dùng."
+          confirmLabel="Ngừng dùng rubric" inactive={busy} onConfirm={() => change('retire', rubric)}/>
       </div>}
       {rubric.definition.criteria.map(criterion => <details key={criterion.id}>
         <summary>{criterion.label}</summary>
@@ -100,28 +127,32 @@ export function RubricCatalog({ initial, editable }: { initial: Rubric[]; editab
         </div>)}</dl>
       </details>)}
     </section>}
-    {editable && <p><button type="button" disabled={busy || !!draft} onClick={startNew}>Tạo rubric</button></p>}
-    {draft && <form className="app-panel" onSubmit={submit} aria-busy={busy}>
-      <fieldset disabled={busy}>
+    {editable && !editing && <p><button ref={createButton} type="button" disabled={busy} onClick={startNew}>Tạo rubric</button></p>}
+    {draft && <form className="app-panel rubric-editor" onSubmit={submit} aria-busy={busy}>
+      <fieldset className="rubric-editor-body" disabled={busy}>
         <legend>{draft.revision ? 'Phiên bản mới' : 'Rubric mới'}</legend>
-        <label>Tên rubric <input value={draft.label} required maxLength={150}
+        <label>Tên rubric <input ref={titleField} value={draft.label} required maxLength={150}
           onChange={event => setDraft({ ...draft, label: event.target.value })}/></label>
         {draft.definition.criteria.map((criterion,index,criteria) => {
           const update = (fields: Partial<RubricCriterion>) => editCriteria(criteria.map(item => item.id === criterion.id ? { ...item, ...fields } : item));
-          return <fieldset key={criterion.id}>
+          return <fieldset key={criterion.id} className="rubric-criterion">
             <legend>Tiêu chí {index + 1}</legend>
-            <label>Tên tiêu chí <input value={criterion.label} required maxLength={250} onChange={event => update({ label: event.target.value })}/></label>{' '}
-            <label>Nhóm <input value={criterion.group ?? ''} maxLength={250} onChange={event => update({ group: event.target.value })}/></label>
+            <div className="rubric-fields">
+              <label>Tên tiêu chí <input value={criterion.label} required maxLength={250} onChange={event => update({ label: event.target.value })}/></label>
+              <label>Nhóm <input value={criterion.group ?? ''} maxLength={250} onChange={event => update({ group: event.target.value })}/></label>
+            </div>
             {criterion.levels.map((level, levelIndex, levels) => {
               const updateLevel = (fields: Partial<RubricLevel>) => update({ levels: levels.map(item => item.id === level.id ? { ...item, ...fields } : item) });
-              return <fieldset key={level.id}>
+              return <fieldset key={level.id} className="rubric-level">
                 <legend>Mức {levelIndex + 1}</legend>
+                <div className="rubric-level-fields">
                 <label>Điểm <input value={level.score} required inputMode="decimal" maxLength={9}
                   onChange={event => updateLevel({ score: event.target.value })}/></label>{' '}
                 <label>Mô tả <textarea value={level.description} required maxLength={4000}
                   onChange={event => updateLevel({ description: event.target.value })}/></label>{' '}
                 <button type="button" disabled={levels.length === 1}
                   onClick={() => update({ levels: levels.filter(item => item.id !== level.id) })}>Bỏ mức này</button>
+                </div>
               </fieldset>;
             })}
             <button type="button" disabled={criterion.levels.length >= 50}
@@ -132,8 +163,10 @@ export function RubricCatalog({ initial, editable }: { initial: Rubric[]; editab
         })}
         <p><button type="button" disabled={draft.definition.criteria.length >= 100}
           onClick={() => editCriteria([...draft.definition.criteria, newCriterion()])}>Thêm tiêu chí</button></p>
-        <button>Lưu rubric</button>{' '}
-        <button type="button" onClick={() => setDraft(null)}>Hủy</button>
+        <div className="app-actions rubric-save">
+          <button className="app-primary">{busy ? 'Đang lưu…' : 'Lưu rubric'}</button>
+          <button type="button" onClick={() => { setMessage(''); setDraft(null); }}>Hủy</button>
+        </div>
       </fieldset>
     </form>}
     <p role="status">{message}</p>

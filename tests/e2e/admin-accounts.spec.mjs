@@ -45,8 +45,13 @@ test('T09 provisions accounts, revokes a reset session, and suspends and restore
       VALUES($1,'fixture-google','fixture-parent','fixture-folder','\\x00','fixture',ARRAY['drive.file'],'reconnect_required')`,
       [teacherA.identity.id]);
 
+    await operator.page.route('**/api/admin/accounts', route => route.fulfill({ status: 503 }), { times: 1 });
     await operator.page.goto('/admin/accounts');
     await expect(operator.page.getByRole('heading', { name: 'Giáo viên', exact:true })).toBeVisible();
+    const teachers = operator.page.getByRole('region', { name: 'Giáo viên', exact: true });
+    await expect(teachers.getByRole('alert')).toHaveText('Chưa tải được danh sách tài khoản.');
+    await operator.page.getByRole('button', { name: 'Thử lại' }).click();
+    await expect(operator.page.getByText(teacherA.username, { exact: false })).toBeVisible();
     const directory = await (await operator.page.request.get('/api/admin/accounts')).json();
     const entry = directory.accounts.find(account => account.id === teacherA.identity.id);
     expect(entry.drive_state).toBe('reconnect_required');
@@ -88,6 +93,10 @@ test('T09 provisions accounts, revokes a reset session, and suspends and restore
     expect(issued.operation.state).toBe('committed');
     expect(typeof issued.temporaryPassword).toBe('string');
     await expect(page.getByRole('listitem').filter({ hasText: username })).toContainText('Hi');
+    const credential = page.getByRole('region', { name: 'Mật khẩu tạm' });
+    await expect(credential).toBeVisible();
+    await credential.getByRole('button', { name: 'Đã lưu' }).click();
+    await expect(credential).toBeHidden();
     const temporary = async id => (await db.query('SELECT temporary FROM garden.local_credentials WHERE user_id=$1',[id])).rows[0].temporary;
     expect(await temporary(issued.operation.accountId)).toBe(true);
     const repeated = await (await call(operator.page, create)).json();
@@ -98,6 +107,11 @@ test('T09 provisions accounts, revokes a reset session, and suspends and restore
     expect((await call(operator.page, reset)).status()).toBe(422);
     await operator.page.getByRole('link', { name:'Học sinh', exact:true }).click();
     const search = operator.page.getByRole('searchbox', { name:'Tên hoặc tên đăng nhập' });
+    await search.fill('khong-co-tai-khoan-nay');
+    await search.press('Enter');
+    await expect(page.getByRole('status')).toHaveText('Không tìm thấy tài khoản phù hợp.');
+    await page.getByRole('button', { name: 'Xóa bộ lọc' }).click();
+    await expect(search).toHaveValue('');
     await search.fill(student.username);
     await search.press('Enter');
     await expect(operator.page.getByRole('heading',{ name:'Tài khoản đã tìm thấy' })).toBeFocused();

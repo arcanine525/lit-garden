@@ -16,7 +16,22 @@
 .account-directory .account-search { padding: 0; border: 0; }
 .account-search[open] { flex-basis: 100%; }
 .account-search summary { font-size: 12px; }
-.account-search form { margin-top: 10px; }
+.account-search form {
+  display: flex; align-items: end; gap: 8px; margin-top: 10px; max-width: 32rem;
+}
+.account-search form label { flex: 1; min-width: 0; }
+.account-search input { display: block; width: 100%; margin: 4px 0 0; }
+.account-search summary { width: fit-content; min-height: 24px; }
+.account-feedback, .account-filter { margin: 8px 0 16px; color: var(--ink-muted); }
+.account-filter { display: flex; gap: 6px 12px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+.account-filter strong, .account-directory li strong, .account-directory li small { overflow-wrap: anywhere; }
+.account-filter button { min-height: 28px; padding: 2px 8px; }
+.account-password {
+  padding: 16px; margin-block: 12px 18px; background: var(--surface-sidebar);
+  border: 1px solid var(--line); border-radius: 10px;
+}
+.account-password p { margin-bottom: 8px; }
+.account-password code { overflow-wrap: anywhere; user-select: all; }
 .account-directory dialog .app-checkbox { margin: 0; font-size: 12px; align-items: center; }
 .account-directory dialog .app-checkbox input { margin: 0; }
 .account-directory dialog .app-actions { gap: 8px; }
