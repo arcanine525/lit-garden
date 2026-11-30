@@ -1,9 +1,10 @@
 import { pathToFileURL } from 'node:url';
 import { migrationPool } from '../db/migrate.mjs';
+import { isUsername } from '../../src/shared/username.ts';
 import { hashPassword } from './password.ts';
 
 export async function provisionIdentity(db, { username, name, role, password, bootstrap = false, enroll = false }) {
-  if (typeof username !== 'string' || !/^[a-z0-9_]{3,30}$/.test(username) || !['admin','teacher','student'].includes(role)) {
+  if (!isUsername(username) || !['admin','teacher','student'].includes(role)) {
     throw new Error('Invalid account');
   }
   const connection = await db.connect();

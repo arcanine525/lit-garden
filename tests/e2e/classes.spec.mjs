@@ -38,7 +38,7 @@ test('T10 two teachers, shared student enrollment, CSV validation and crash reco
   const otherClass = `10B ${slug}`;
   const year = '2026–2027';
   const csvHeader = 'ho_ten,ten_dang_nhap,lop,nam_hoc';
-  const created = `new_${slug}`, csvName = `csv_${slug}`, interrupted = `hold_${slug}`;
+  const created = `new.${slug}`, csvName = `csv.${slug}`, interrupted = `hold_${slug}`;
   let child, blockedPid, pending;
   let triggerCreated = false;
   const trigger = `fixture_pause_${slug}`;
@@ -53,7 +53,7 @@ test('T10 two teachers, shared student enrollment, CSV validation and crash reco
   }
 
   async function teacher(label) {
-    const username = `gv_${label.toLowerCase()}_${slug}`;
+    const username = `gv.${label.toLowerCase()}_${slug}`;
     usernames.push(username);
     const password = key();
     const identity = await provisionIdentity(db, { username, name: `Cô ${label}`, role: 'teacher', password });

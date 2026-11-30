@@ -1,7 +1,7 @@
 import { parse } from 'csv-parse/sync';
+import { isUsername } from '../../shared/username';
 
 const columns = ['ho_ten', 'ten_dang_nhap', 'lop', 'nam_hoc'];
-export const isUsername = (value: string) => /^[a-z0-9_]{3,30}$/.test(value);
 export type CsvRow = { line: number; name: string; username: string; className: string; year: string; error?: string };
 
 export function csvStudents(source: string): CsvRow[] {

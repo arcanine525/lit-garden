@@ -69,7 +69,7 @@ Số “BÀI CHỜ CHẤM” tính các submission có trạng thái khác `retu
 | CLASS-06 | Xóa lớp trống | Dialog xác nhận; không hoàn tác, không xóa tài khoản học sinh | UI dialog + mã xóa; không xác nhận xóa |
 | CLASS-07 | Chặn xóa lớp có bài giao | Hiển thị “Chưa thể xóa lớp”, số bài giao và lý do giữ lịch sử | UI: lớp 10A1 |
 | CLASS-08 | Chuyển học sinh khi xóa lớp | Nếu có học sinh nhưng chưa giao bài: bắt buộc chọn lớp nhận; chuyển xong mới xóa; giữ tài khoản/mật khẩu | Mã; không có fixture phù hợp để mở nhánh này |
-| STUDENT-01 | Cấp tài khoản | Họ tên ≤100 ký tự; username `[a-z0-9_]{3,30}`; chọn lớp | UI form + mã lưu |
+| STUDENT-01 | Cấp tài khoản | Họ tên ≤100 ký tự; username `[a-z0-9._]{3,30}`; chọn lớp | UI form + mã lưu |
 | STUDENT-02 | Thông tin tài khoản mới | Hiển thị username và mật khẩu tạm một lần, nút “Đã ghi nhận”; tài khoản đã có giữ mật khẩu | Mã; không tạo tài khoản thử |
 | STUDENT-03 | Đặt lại mật khẩu | Dialog cảnh báo mật khẩu cũ mất hiệu lực; “Cấp mật khẩu tạm mới” | UI dialog + mã xử lý |
 | IMPORT-01 | Nhập học sinh CSV/TSV | Có mẫu CSV tải về; chấp nhận UTF-8, BOM, dấu phẩy/chấm phẩy/tab, ô quote; tối đa 1 MB, 1–300 học sinh/lượt | UI + mã parser |

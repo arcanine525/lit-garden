@@ -1,3 +1,4 @@
+import { isUsername } from '../../../../shared/username';
 import { appOrigin } from '../../../../server/auth/origin';
 import { currentSession } from '../../../../server/auth/session';
 import {
@@ -41,7 +42,7 @@ export async function POST(request: Request) {
     }
     if (!isUuid(body.key)) throw new IdentityError(422, 'INVALID');
     let mutation: Mutation;
-    if (body.kind === 'create_teacher' && typeof body.username === 'string' && /^[a-z0-9_]{3,30}$/.test(body.username)
+    if (body.kind === 'create_teacher' && isUsername(body.username)
         && typeof body.name === 'string' && body.name.trim().length > 0 && body.name.trim().length <= 100) {
       mutation = { kind: body.kind, key: body.key, username: body.username, name: body.name.trim() };
     } else if ((body.kind === 'suspend_teacher' || body.kind === 'resume_teacher') && isUuid(body.userId)) {

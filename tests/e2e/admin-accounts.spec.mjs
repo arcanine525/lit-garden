@@ -54,23 +54,23 @@ test('T09 provisions accounts, revokes a reset session, and suspends and restore
       'display_name', 'drive_checked_at', 'drive_state', 'id', 'pending_identity_operation_id', 'role', 'status', 'username'
     ]);
 
-    const username = `issued_${randomBytes(5).toString('hex')}`;
+    const username = `issued.${randomBytes(5).toString('hex')}`;
     usernames.push(username);
     const page = operator.page;
     await page.getByText('Cấp tài khoản giáo viên', { exact: true }).click();
     const usernameField = page.getByRole('textbox', { name: 'Tên đăng nhập giáo viên' });
     const submit = page.getByRole('button', { name: 'Cấp tài khoản', exact: true });
-    await expect(usernameField).toHaveAccessibleDescription(/3–30.*a–z.*0–9.*teacher_demo/);
+    await expect(usernameField).toHaveAccessibleDescription(/3–30.*a–z.*0–9.*teacher\.demo/);
     const desktop = page.viewportSize();
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByLabel('Họ tên giáo viên').fill('Hi');
     await usernameField.fill('teacher-demo');
     await submit.click();
     await expect(usernameField).toBeFocused();
-    await expect(usernameField).toHaveJSProperty('validationMessage', 'Hãy thay dấu gạch ngang (-) bằng dấu gạch dưới (_).');
+    await expect(usernameField).toHaveJSProperty('validationMessage', 'Hãy thay dấu gạch ngang (-) bằng dấu chấm (.).');
     await usernameField.fill('ab');
     await submit.click();
-    await expect(usernameField).toHaveJSProperty('validationMessage', 'Dùng 3–30 ký tự gồm chữ thường a–z, số 0–9 hoặc dấu gạch dưới (_).');
+    await expect(usernameField).toHaveJSProperty('validationMessage', 'Dùng 3–30 ký tự gồm chữ thường a–z, số 0–9, dấu chấm (.) hoặc dấu gạch dưới (_).');
     await usernameField.fill('teacher_demo');
     expect(await usernameField.evaluate(field => field.validity.valid)).toBe(true);
     await page.setViewportSize(desktop);

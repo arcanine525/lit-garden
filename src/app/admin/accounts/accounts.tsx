@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { usernamePattern } from '../../../shared/username';
 import { ActionDialog } from '../../action-dialog';
 
 type Account = {
@@ -12,7 +13,7 @@ type Account = {
 
 const driveState = { ready: 'Đã kết nối', reconnect_required: 'Cần kết nối lại', unavailable: 'Không truy cập được' };
 const userState = { active: 'Hoạt động', suspended: 'Đã khóa', provisioning: 'Chờ xử lý' };
-const usernameHint = 'Dùng 3–30 ký tự gồm chữ thường a–z, số 0–9 hoặc dấu gạch dưới (_).';
+const usernameHint = 'Dùng 3–30 ký tự gồm chữ thường a–z, số 0–9, dấu chấm (.) hoặc dấu gạch dưới (_).';
 
 export function Accounts({ editable, role }: { editable: boolean; role: Account['role'] }) {
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -76,17 +77,17 @@ export function Accounts({ editable, role }: { editable: boolean; role: Account[
         <form onSubmit={createTeacher} autoComplete="off">
           <div>
             <label htmlFor="teacher-username">Tên đăng nhập giáo viên</label>
-            <input id="teacher-username" name="username" pattern="[a-z0-9_]{3,30}" minLength={3} maxLength={30}
+            <input id="teacher-username" name="username" pattern={usernamePattern} minLength={3} maxLength={30}
               autoCapitalize="none" spellCheck={false} aria-describedby="teacher-username-hint" required
               onInvalid={event => {
                 const field = event.currentTarget;
                 let message = usernameHint;
                 if (field.validity.valueMissing) message = 'Nhập tên đăng nhập giáo viên.';
-                else if (field.value.includes('-')) message = 'Hãy thay dấu gạch ngang (-) bằng dấu gạch dưới (_).';
+                else if (field.value.includes('-')) message = 'Hãy thay dấu gạch ngang (-) bằng dấu chấm (.).';
                 field.setCustomValidity(message);
               }}
               onInput={event => event.currentTarget.setCustomValidity('')}/>
-            <small id="teacher-username-hint">{usernameHint} Bạn có thể dùng tên như teacher_demo.</small>
+            <small id="teacher-username-hint">{usernameHint} Bạn có thể dùng tên như teacher.demo.</small>
           </div>
           <div>
             <label htmlFor="teacher-name">Họ tên giáo viên</label>

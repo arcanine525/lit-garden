@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { usernamePattern } from '../../shared/username';
 import { ActionDialog } from '../action-dialog';
 import { AppShell } from '../app-shell';
 import './classes.css';
@@ -188,7 +189,7 @@ export function ClassDirectory({ user }: { user: { display_name: string; role: '
             <summary className="app-button">Cấp tài khoản</summary>
             <form onSubmit={event => handle(event,'create_student',{ classId:room.id })} onChange={() => setSingleKey('')}>
               <label>Họ tên <input name="name" required maxLength={100}/></label>
-              <label>Tên đăng nhập <input name="username" required minLength={3} maxLength={30} pattern="[a-z0-9_]+"/></label>
+              <label>Tên đăng nhập <input name="username" required minLength={3} maxLength={30} pattern={usernamePattern}/></label>
               <button disabled={busy}>Cấp tài khoản</button>
             </form>
           </details>

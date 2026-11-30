@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { hashPassword, matchesPassword } from '../../../infra/auth/password';
+import { isUsername } from '../../shared/username';
 import { database } from '../db';
 import { attemptTtl } from './session';
 
@@ -7,7 +8,7 @@ const digest = (token: string) => createHash('sha256').update(token).digest('hex
 const dummyVerifier = 's1:' + '0'.repeat(32) + ':' + '0'.repeat(64);
 
 export async function verifyLogin(username: string, password: string) {
-  if (!/^[a-z0-9_]{3,30}$/.test(username) || !password || password.length > 256) return null;
+  if (!isUsername(username) || !password || password.length > 256) return null;
   // Reserve an attempt before verifying, so parallel requests share the same limit.
   const { rows: [account] } = await database().query<{
     id: string; auth_epoch: string; verifier: string; temporary: boolean

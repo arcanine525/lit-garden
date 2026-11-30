@@ -2,7 +2,7 @@ import {
   approveEnrollment, importCsv, listStudentClasses, listTeacherClasses, previewCsv,
   provisionStudent, requestEnrollment, RosterError, saveClass, setClassState, setMembershipState
 } from '../../../server/classes/roster';
-import { isUsername } from '../../../server/classes/csv';
+import { isUsername } from '../../../shared/username';
 import { sessionUser } from '../../../server/auth/session';
 import { uuidPattern } from '../../../server/auth/identity-operations';
 import { appOrigin } from '../../../server/auth/origin';
@@ -69,7 +69,7 @@ export async function POST(request: Request) {
         return json(await setMembershipState(user.id, body.classId, body.studentId, body.action === 'remove_student' ? 'removed' : 'active'));
       case 'create_student': {
         const { key, classId, username } = body;
-        if (!isUuid(key) || !isUuid(classId) || typeof username !== 'string' || !isUsername(username)) {
+        if (!isUuid(key) || !isUuid(classId) || !isUsername(username)) {
           return json({ error: 'INVALID' }, 422);
         }
         const result = await provisionStudent(user.id, key, { classId, username, name: text(body.name,100) });
