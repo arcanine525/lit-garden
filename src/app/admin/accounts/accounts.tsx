@@ -12,6 +12,7 @@ type Account = {
 
 const driveState = { ready: 'Đã kết nối', reconnect_required: 'Cần kết nối lại', unavailable: 'Không truy cập được' };
 const userState = { active: 'Hoạt động', suspended: 'Đã khóa', provisioning: 'Chờ xử lý' };
+const usernameHint = 'Dùng 3–30 ký tự gồm chữ thường a–z, số 0–9 hoặc dấu gạch dưới (_).';
 
 export function Accounts({ editable, role }: { editable: boolean; role: Account['role'] }) {
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -73,8 +74,24 @@ export function Accounts({ editable, role }: { editable: boolean; role: Account[
       <details className="account-create">
         <summary className="app-button app-primary">Cấp tài khoản giáo viên</summary>
         <form onSubmit={createTeacher} autoComplete="off">
-          <label>Tên đăng nhập giáo viên <input name="username" minLength={3} maxLength={30} pattern="[a-z0-9_]+" required/></label>
-          <label>Họ tên giáo viên <input name="name" maxLength={100} required/></label>
+          <div>
+            <label htmlFor="teacher-username">Tên đăng nhập giáo viên</label>
+            <input id="teacher-username" name="username" pattern="[a-z0-9_]{3,30}" minLength={3} maxLength={30}
+              autoCapitalize="none" spellCheck={false} aria-describedby="teacher-username-hint" required
+              onInvalid={event => {
+                const field = event.currentTarget;
+                let message = usernameHint;
+                if (field.validity.valueMissing) message = 'Nhập tên đăng nhập giáo viên.';
+                else if (field.value.includes('-')) message = 'Hãy thay dấu gạch ngang (-) bằng dấu gạch dưới (_).';
+                field.setCustomValidity(message);
+              }}
+              onInput={event => event.currentTarget.setCustomValidity('')}/>
+            <small id="teacher-username-hint">{usernameHint} Bạn có thể dùng tên như teacher_demo.</small>
+          </div>
+          <div>
+            <label htmlFor="teacher-name">Họ tên giáo viên</label>
+            <input id="teacher-name" name="name" maxLength={100} required/>
+          </div>
           <button disabled={!editable || busy}>Cấp tài khoản</button>
         </form>
       </details>

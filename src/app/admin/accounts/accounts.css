@@ -5,7 +5,12 @@
 }
 .account-directory small { display: block; margin-top: 4px; color: var(--ink-muted); }
 .account-directory .account-create { padding: 0 0 12px; border-bottom: 0; }
-.account-create form { margin-top: 10px; }
+.account-create form {
+  display: grid; gap: 14px; max-width: 32rem; margin-top: 16px;
+}
+.account-create label { display: block; margin-bottom: 4px; }
+.account-create input { width: 100%; }
+.account-create button { justify-self: start; }
 .account-search-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: baseline; margin-bottom: 12px; }
 .account-search-head h2 { margin: 0; }
 .account-directory .account-search { padding: 0; border: 0; }
