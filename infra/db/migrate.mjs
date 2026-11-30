@@ -2,22 +2,17 @@ import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import pg from 'pg';
+import { connectionConfig } from './connection.ts';
 
 const directory = new URL('./migrations/', import.meta.url);
 
-export function migrationPool(database = process.env.APP_DB_NAME) {
-  for (const key of ['APP_DB_HOST', 'APP_DB_PORT', 'APP_DB_NAME', 'APP_DB_USER', 'APP_DB_PASSWORD']) {
-    if (!process.env[key]) throw new Error(`Missing server setting: ${key}`);
+export function migrationPool(database) {
+  if (process.env.DATABASE_URL_POOLED && !process.env.DATABASE_URL) {
+    throw new Error('DATABASE_URL is required for a direct migration connection');
   }
-  const port = Number(process.env.APP_DB_PORT);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid APP_DB_PORT');
   return new pg.Pool({
-    host: process.env.APP_DB_HOST,
-    port,
-    database,
-    user: process.env.APP_DB_USER,
-    password: process.env.APP_DB_PASSWORD,
-    connectionTimeoutMillis: 5000
+    ...connectionConfig(process.env.DATABASE_URL, database),
+    connectionTimeoutMillis: 8000
   });
 }
 

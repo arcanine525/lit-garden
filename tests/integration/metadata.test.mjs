@@ -14,7 +14,8 @@ const uid = key => {
 };
 
 async function inScratchDatabase(run) {
-  assert.ok(['127.0.0.1', 'localhost', '::1'].includes(process.env.APP_DB_HOST), 'Integration tests require a loopback database');
+  const host = process.env.DATABASE_URL ? new URL(process.env.DATABASE_URL).hostname : process.env.APP_DB_HOST;
+  assert.ok(['127.0.0.1', 'localhost', '::1', '[::1]'].includes(host), 'Integration tests require a loopback database');
   // Identifiers cannot be parameters in CREATE DATABASE. This name contains only generated hex.
   const name = `lit_garden_test_${randomBytes(8).toString('hex')}`;
   const owner = migrationPool();

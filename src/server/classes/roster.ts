@@ -12,8 +12,8 @@ export class RosterError extends Error {
   constructor(public readonly status: number, public readonly code: string) { super(code); }
 }
 
-async function tx<Output>(run: (connection: PoolClient) => Promise<Output>, held?: PoolClient) {
-  const connection = held ?? await database().connect();
+async function tx<Output>(run: (connection: PoolClient) => Promise<Output>) {
+  const connection = await database().connect();
   try {
     await connection.query('BEGIN');
     const result = await run(connection);
@@ -24,7 +24,7 @@ async function tx<Output>(run: (connection: PoolClient) => Promise<Output>, held
     if ((error as { code?: string }).code === '23505') throw new RosterError(409, 'DUPLICATE');
     throw error;
   } finally {
-    if (!held) connection.release();
+    connection.release();
   }
 }
 
@@ -230,17 +230,15 @@ export async function provisionStudent(teacher: string, key: string, input: Stud
     throw new RosterError(503, 'PROVISION_UNAVAILABLE');
   }
   if (!operation) return { state: 'existing' };
-  const lock = await database().connect();
+  const operationId = operation.id;
   try {
-    const { rows } = await lock.query<{ acquired: boolean }>(
-      'SELECT pg_try_advisory_lock(hashtextextended($1, 9018)) AS acquired', [operation.id]);
-    if (!rows[0]?.acquired) return { state: 'pending', operationId: operation.id };
-    const current = await lock.query<Provision>(
-      'SELECT id,target_user_id,request_digest,state FROM garden.identity_operations WHERE id=$1', [operation.id]);
-    operation = current.rows[0];
-    if (operation.state === 'committed') return { state: 'created', operationId: operation.id };
-    const completed = operation;
-    const password = await tx(async connection => {
+    return await tx(async connection => {
+      const { rows: [guard] } = await connection.query<{ acquired: boolean }>(
+        'SELECT pg_try_advisory_xact_lock(hashtextextended($1, 9018)) AS acquired', [operationId]);
+      if (!guard.acquired) return { state: 'pending', operationId };
+      const { rows: [completed] } = await connection.query<Provision>(
+        'SELECT id,target_user_id,request_digest,state FROM garden.identity_operations WHERE id=$1', [operationId]);
+      if (completed.state === 'committed') return { state: 'created', operationId };
       await activeTeacher(connection, teacher);
       await ownedClass(connection, teacher, classId);
       const updated = await connection.query(`
@@ -258,14 +256,12 @@ export async function provisionStudent(teacher: string, key: string, input: Stud
         INSERT INTO garden.audit_events(actor_id,action_code,target_kind,target_id,identity_operation_id,outcome)
         VALUES ($1,'PROVISION','user',$2,$3,'success')
       `, [teacher, completed.target_user_id, completed.id]);
-      return issueTemporaryPassword(connection,completed.target_user_id);
-    }, lock);
-    return { state: 'created', operationId: operation.id, temporaryPassword: password };
+      const temporaryPassword = await issueTemporaryPassword(connection,completed.target_user_id);
+      return { state: 'created', operationId, temporaryPassword };
+    });
   } catch {
     // The reservation survives rollback. A retry completes the same account.
-    return { state: 'pending', operationId: operation?.id };
-  } finally {
-    lock.release(true);
+    return { state: 'pending', operationId };
   }
 }
 

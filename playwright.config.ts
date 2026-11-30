@@ -4,6 +4,12 @@ import { loadEnvFile } from 'node:process';
 
 if (existsSync('.env.local')) loadEnvFile('.env.local');
 
+for (const connection of [process.env.DATABASE_URL, process.env.DATABASE_URL_POOLED]) {
+  if (connection && !['localhost','127.0.0.1','[::1]'].includes(new URL(connection).hostname)) {
+    throw new Error('Local E2E fixtures require a loopback database');
+  }
+}
+
 export default defineConfig({
   testDir: 'tests/e2e',
   workers: 1,

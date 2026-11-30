@@ -1,20 +1,16 @@
 import { Pool } from 'pg';
-import { requiredEnv } from './config';
+import { connectionConfig } from '../../infra/db/connection';
 
 let pool: Pool | undefined;
 
 export function database(): Pool {
   if (pool) return pool;
-  const port = Number(requiredEnv('APP_DB_PORT'));
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid APP_DB_PORT');
+  const pooledUrl = process.env.DATABASE_URL_POOLED;
   pool = new Pool({
-    host: requiredEnv('APP_DB_HOST'),
-    port,
-    database: requiredEnv('APP_DB_NAME'),
-    user: requiredEnv('APP_DB_USER'),
-    password: requiredEnv('APP_DB_PASSWORD'),
-    connectionTimeoutMillis: 2500,
-    statement_timeout: 2500,
+    ...connectionConfig(pooledUrl || process.env.DATABASE_URL),
+    connectionTimeoutMillis: 8000,
+    // Transaction poolers do not necessarily accept statement_timeout at startup.
+    ...(pooledUrl ? { query_timeout: 10000 } : { statement_timeout: 2500 }),
     max: 5
   });
   // pg can emit an error when an idle connection dies during a dependency restart.
