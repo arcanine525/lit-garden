@@ -6,6 +6,12 @@ function required(name: string) {
   return value;
 }
 
+export function runtimeConnectionUrl(env: NodeJS.ProcessEnv) {
+  const direct = env.DATABASE_URL;
+  if (env.VERCEL === '1' && direct && new URL(direct).hostname === 'db.prisma.io') return direct;
+  return env.DATABASE_URL_POOLED || direct;
+}
+
 export function connectionConfig(connectionString?: string, database?: string): PoolConfig {
   if (connectionString) {
     let url: URL;

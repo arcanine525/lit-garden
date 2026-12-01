@@ -1,17 +1,17 @@
 import { attachDatabasePool } from '@vercel/functions';
 import { Pool } from 'pg';
-import { connectionConfig } from '../../infra/db/connection';
+import { connectionConfig, runtimeConnectionUrl } from '../../infra/db/connection';
 
 let pool: Pool | undefined;
 
 export function database(): Pool {
   if (pool) return pool;
-  const pooledUrl = process.env.DATABASE_URL_POOLED;
+  const url = runtimeConnectionUrl(process.env);
   pool = new Pool({
-    ...connectionConfig(pooledUrl || process.env.DATABASE_URL),
+    ...connectionConfig(url),
     connectionTimeoutMillis: 8000,
     // Transaction poolers do not necessarily accept statement_timeout at startup.
-    ...(pooledUrl ? { query_timeout: 10000 } : { statement_timeout: 2500 }),
+    ...(process.env.DATABASE_URL_POOLED || (url && process.env.VERCEL === '1') ? { query_timeout: 10000 } : { statement_timeout: 2500 }),
     ...(process.env.VERCEL === '1' ? { idleTimeoutMillis: 5000 } : {}),
     max: 5
   });
