@@ -1,23 +1,21 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, useTransition, type FormEvent } from 'react';
+import { useRouter } from 'next/navigation';
+import type { DirectoryAccount } from '../../../server/auth/identity-operations';
 import { usernamePattern } from '../../../shared/username';
 import { ActionDialog } from '../../action-dialog';
-
-type Account = {
-  id: string; username: string; display_name: string; role: 'teacher' | 'student';
-  status: 'active' | 'suspended' | 'provisioning';
-  pending_identity_operation_id: string | null;
-  drive_state: 'ready' | 'reconnect_required' | 'unavailable' | null;
-};
 
 const driveState = { ready: 'Đã kết nối', reconnect_required: 'Cần kết nối lại', unavailable: 'Không truy cập được' };
 const userState = { active: 'Hoạt động', suspended: 'Đã khóa', provisioning: 'Chờ xử lý' };
 const usernameHint = 'Dùng 3–30 ký tự gồm chữ thường a–z, số 0–9, dấu chấm (.) hoặc dấu gạch dưới (_).';
 
-export function Accounts({ editable, role }: { editable: boolean; role: Account['role'] }) {
-  const [accounts, setAccounts] = useState<Account[]>([]);
-  const [directoryState, setDirectoryState] = useState<'loading' | 'ready' | 'error'>('loading');
+export function Accounts({ editable, role, accounts }: {
+  editable: boolean; role: DirectoryAccount['role']; accounts: DirectoryAccount[] | null
+}) {
+  const router = useRouter();
+  const [refreshing, startRefresh] = useTransition();
+  const refresh = () => startRefresh(() => router.refresh());
   const [message, setMessage] = useState('');
   const [credential, setCredential] = useState<{ username: string; password: string } | null>(null);
   const [verifiedStudent, setVerifiedStudent] = useState('');
@@ -25,30 +23,8 @@ export function Accounts({ editable, role }: { editable: boolean; role: Account[
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const resultsHeading = useRef<HTMLHeadingElement>(null);
-  const latestLoad = useRef(0);
-  const visibleAccounts = accounts.filter(account => account.role === role && (!query
-    || account.username.includes(query) || account.display_name.toLocaleLowerCase('vi').includes(query)));
-
-  async function load(signal?: AbortSignal) {
-    const request = ++latestLoad.current;
-    setDirectoryState('loading');
-    try {
-      const response = await fetch('/api/admin/accounts', { cache: 'no-store', signal });
-      if (!response.ok) throw Error();
-      const result = await response.json();
-      if (signal?.aborted || request !== latestLoad.current) return;
-      setAccounts(result.accounts);
-      setDirectoryState('ready');
-    } catch {
-      if (!signal?.aborted && request === latestLoad.current) setDirectoryState('error');
-    }
-  }
-
-  useEffect(() => {
-    const request = new AbortController();
-    void load(request.signal);
-    return () => request.abort();
-  }, []);
+  const visibleAccounts = (accounts ?? []).filter(account => !query
+    || account.username.includes(query) || account.display_name.toLocaleLowerCase('vi').includes(query));
 
   async function mutate(input: Record<string, unknown>, inDialog = false) {
     setBusy(true);
@@ -64,13 +40,13 @@ export function Accounts({ editable, role }: { editable: boolean; role: Account[
           result.error === 'ALREADY_EXISTS_OR_PENDING' ? 'Tài khoản đã có hoặc đang chờ xử lý.' : 'Chưa thực hiện được thao tác.');
       }
       if (result.temporaryPassword) {
-        const username = typeof input.username === 'string' ? input.username : accounts.find(account => account.id === input.userId)?.username;
+        const username = typeof input.username === 'string' ? input.username : accounts?.find(account => account.id === input.userId)?.username;
         setCredential({ password: result.temporaryPassword, username: username ?? '' });
       }
       setMessage(result.operation.state === 'committed' ? 'Đã lưu thay đổi.' :
         result.operation.state === 'unknown' ? 'Cần hoàn tất thay đổi trạng thái tài khoản.' :
           'Chưa xác nhận được mật khẩu. Cần người vận hành xử lý tài khoản.');
-      await load();
+      refresh();
     } catch (error) {
       if (inDialog) throw error;
       setMessage((error as Error).message);
@@ -94,17 +70,17 @@ export function Accounts({ editable, role }: { editable: boolean; role: Account[
         <button type="button" onClick={() => { setCredential(null); resultsHeading.current?.focus(); }}>Đã lưu</button>
       </div>
     </section>}
-    {directoryState === 'loading' && <p className="account-feedback" role="status">Đang tải danh sách…</p>}
-    {directoryState === 'error' && <div className="account-feedback app-actions">
+    {refreshing && !accounts && <p className="account-feedback" role="status">Đang tải danh sách…</p>}
+    {!accounts && !refreshing && <div className="account-feedback app-actions">
       <span role="alert">Chưa tải được danh sách tài khoản.</span>
-      <button type="button" onClick={() => void load()}>Thử lại</button>
+      <button type="button" onClick={refresh}>Thử lại</button>
     </div>}
-    {directoryState === 'ready' && !visibleAccounts.length && <p className="account-feedback" role="status">
+    {accounts && !visibleAccounts.length && <p className="account-feedback" role="status">
       {query ? 'Không tìm thấy tài khoản phù hợp.' : role === 'teacher' ? 'Chưa có tài khoản giáo viên.' : 'Chưa có tài khoản học sinh.'}
     </p>}
   </>;
-  const readOnly = !editable || busy || directoryState !== 'ready';
-  return role === 'teacher' ? <section className="app-panel account-directory" aria-label="Giáo viên" aria-busy={busy}>
+  const readOnly = !editable || busy || refreshing || !accounts;
+  return role === 'teacher' ? <section className="app-panel account-directory" aria-label="Giáo viên" aria-busy={busy || refreshing}>
       <h2 ref={resultsHeading} tabIndex={-1}>Tài khoản giáo viên</h2>
       <details className="account-create">
         <summary className="app-button app-primary">Cấp tài khoản giáo viên</summary>
@@ -127,7 +103,7 @@ export function Accounts({ editable, role }: { editable: boolean; role: Account[
             <label htmlFor="teacher-name">Họ tên giáo viên</label>
             <input id="teacher-name" name="name" maxLength={100} required/>
           </div>
-          <button className="app-primary" disabled={!editable || busy}>Cấp tài khoản</button>
+          <button className="app-primary" disabled={!editable || busy || refreshing}>Cấp tài khoản</button>
         </form>
       </details>
       {feedback}
@@ -145,7 +121,7 @@ export function Accounts({ editable, role }: { editable: boolean; role: Account[
         })}>{account.status === 'suspended' ? 'Mở khóa' : 'Khóa tài khoản'}</button>}
         </div>
       </li>)}</ul>
-    </section> : <section className="app-panel account-directory" aria-labelledby="students" aria-busy={busy}>
+    </section> : <section className="app-panel account-directory" aria-labelledby="students" aria-busy={busy || refreshing}>
       <div className="account-search-head">
         <h2 id="students" ref={resultsHeading} tabIndex={-1}>
           {query && visibleAccounts.length === 1 ? 'Tài khoản đã tìm thấy' : 'Tài khoản học sinh'}

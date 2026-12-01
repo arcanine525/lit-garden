@@ -143,6 +143,10 @@ test('T12 shared rubric has immutable revisions, a read-only catalog and retirem
     expect((await list(student)).filter(item => item.id === rubricId)).toEqual([]);
     await teacher.reload();
     await expect(teacher.getByRole('button', { name: label, exact: true })).toHaveCount(0);
+    await operator.getByRole('link', { name: 'Học sinh', exact: true }).click();
+    await expect(operator.getByRole('searchbox')).toBeVisible();
+    await operator.getByRole('link', { name: 'Quản lý rubric mẫu' }).click();
+    await expect(operator.getByRole('button', { name: `${label} · v2 · Đã ngừng dùng`, exact: true })).toBeVisible();
     await operator.getByRole('button', { name: `${label} · v1`, exact: true }).click();
     await expect(operator.getByText('Thang chuẩn 2 điểm')).toBeVisible();
     await expect(operator.getByText('Phiên bản 1', { exact: true })).toBeVisible();

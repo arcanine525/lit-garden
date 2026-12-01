@@ -35,7 +35,8 @@ export function AppShell({ user, current, title, children }: { user: User; curre
   const account = user.role === 'teacher' ? user.display_name : roleLabel[user.role];
   function links(mobile = false) {
     return destinations.filter(item => !mobile || !item.secondary && item.href !== '/drive').map(({ href,label,name }) =>
-      <Link href={href} key={href} aria-label={name ? `${label} · ${name}` : undefined}
+      <Link href={href} key={href} prefetch={user.role === 'admin' && current !== href ? true : undefined}
+        aria-label={name ? `${label} · ${name}` : undefined}
         aria-current={current === href ? 'page' : undefined}><span className="app-nav-icon" aria-hidden="true">{user.role === 'admin'
           ? <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5"
               strokeLinecap="round" strokeLinejoin="round" style={{ verticalAlign: 'middle' }}>{adminIcons[href]}</svg>

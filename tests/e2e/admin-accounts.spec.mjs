@@ -45,11 +45,30 @@ test('T09 provisions accounts, revokes a reset session, and suspends and restore
       VALUES($1,'fixture-google','fixture-parent','fixture-folder','\\x00','fixture',ARRAY['drive.file'],'reconnect_required')`,
       [teacherA.identity.id]);
 
-    await operator.page.route('**/api/admin/accounts', route => route.fulfill({ status: 503 }), { times: 1 });
-    await operator.page.goto('/admin/accounts');
+    for (const [path, present, absent] of [
+      ['/admin/accounts', teacherA.username, student.username],
+      ['/admin/accounts?role=student', student.username, teacherA.username]
+    ]) {
+      const response = await operator.page.request.get(path);
+      expect(response.status()).toBe(200);
+      const html = await response.text();
+      expect(html.includes(present), 'first response includes the selected directory').toBe(true);
+      expect(html.includes(absent), 'other directory stays out of the response').toBe(false);
+    }
+
+    // Hold only the directory read past the app's DB timeout. Authentication still works.
+    const lock = await db.connect();
+    try {
+      await lock.query('BEGIN');
+      await lock.query('LOCK TABLE garden.drive_connections IN ACCESS EXCLUSIVE MODE');
+      await operator.page.goto('/admin/accounts');
+      const teachers = operator.page.getByRole('region', { name: 'Giáo viên', exact: true });
+      await expect(teachers.getByRole('alert')).toHaveText('Chưa tải được danh sách tài khoản.', { timeout: 15_000 });
+    } finally {
+      await lock.query('ROLLBACK');
+      lock.release();
+    }
     await expect(operator.page.getByRole('heading', { name: 'Giáo viên', exact:true })).toBeVisible();
-    const teachers = operator.page.getByRole('region', { name: 'Giáo viên', exact: true });
-    await expect(teachers.getByRole('alert')).toHaveText('Chưa tải được danh sách tài khoản.');
     await operator.page.getByRole('button', { name: 'Thử lại' }).click();
     await expect(operator.page.getByText(teacherA.username, { exact: false })).toBeVisible();
     const directory = await (await operator.page.request.get('/api/admin/accounts')).json();
@@ -103,9 +122,20 @@ test('T09 provisions accounts, revokes a reset session, and suspends and restore
     expect(repeated.operation.id).toBe(issued.operation.id);
     expect(repeated).not.toHaveProperty('temporaryPassword');
 
+    const directoryReads = [];
+    page.on('request', request => {
+      if (request.method() === 'GET' && new URL(request.url()).pathname === '/api/admin/accounts') {
+        directoryReads.push(request.url());
+      }
+    });
     const reset = { kind: 'reset_student', userId: student.identity.id, key: randomUUID() };
     expect((await call(operator.page, reset)).status()).toBe(422);
     await operator.page.getByRole('link', { name:'Học sinh', exact:true }).click();
+    await expect(page.getByRole('listitem').filter({ hasText:student.username })).toBeVisible();
+    await page.getByRole('link', { name:'Quản lý tài khoản' }).click();
+    await expect(page.getByRole('listitem').filter({ hasText:username })).toBeVisible();
+    await expect(credential).toBeHidden();
+    await page.getByRole('link', { name:'Học sinh', exact:true }).click();
     const search = operator.page.getByRole('searchbox', { name:'Tên hoặc tên đăng nhập' });
     await search.fill('khong-co-tai-khoan-nay');
     await search.press('Enter');
@@ -139,6 +169,13 @@ test('T09 provisions accounts, revokes a reset session, and suspends and restore
     const resetResult = await resetResponse.json();
     await expect(resetDialog).not.toBeVisible();
     await expect(resetButton).toBeFocused();
+    await expect(credential).toBeVisible();
+    await page.getByRole('link', { name:'Quản lý tài khoản' }).click();
+    await expect(page.getByRole('heading', { name:'Giáo viên', exact:true })).toBeVisible();
+    await page.getByRole('link', { name:'Học sinh', exact:true }).click();
+    await expect(page.getByRole('searchbox')).toBeVisible();
+    await expect(credential).toBeHidden();
+    expect(directoryReads, 'tab changes render without a second directory fetch').toEqual([]);
     expect((await student.page.request.get('/api/me')).status()).toBe(401);
     expect(await temporary(student.identity.id)).toBe(true);
     const studentContext = await browser.newContext({ baseURL: origin });

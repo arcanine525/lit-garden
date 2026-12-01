@@ -46,16 +46,24 @@ async function tx<Output>(run: (connection: PoolClient) => Promise<Output>) {
   }
 }
 
-export async function accountDirectory() {
-  const { rows } = await database().query(`
+export type DirectoryAccount = {
+  id: string; username: string; display_name: string; role: 'teacher' | 'student';
+  status: 'active' | 'suspended' | 'provisioning';
+  drive_checked_at: Date | null;
+  pending_identity_operation_id: string | null;
+  drive_state: 'ready' | 'reconnect_required' | 'unavailable' | null;
+};
+
+export async function accountDirectory(role?: DirectoryAccount['role']) {
+  const { rows } = await database().query<DirectoryAccount>(`
     SELECT users.id, users.username, users.display_name, users.role, users.status,
       drive.state AS drive_state, drive.checked_at AS drive_checked_at,
       pending.id AS pending_identity_operation_id
     FROM garden.users LEFT JOIN garden.drive_connections AS drive ON drive.teacher_id=users.id
     LEFT JOIN garden.identity_operations AS pending ON pending.target_user_id=users.id
       AND pending.kind IN ('suspend_teacher','resume_teacher') AND pending.state IN ('reserved','unknown')
-    WHERE users.role IN ('teacher','student') ORDER BY users.role,users.username
-  `);
+    WHERE users.role = ANY($1::text[]) ORDER BY users.role,users.username
+  `, [role ? [role] : ['teacher','student']]);
   return rows;
 }
 

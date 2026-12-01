@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, useTransition, type FormEvent } from 'react';
+import { useRouter } from 'next/navigation';
 import type { Rubric, RubricCriterion, RubricLevel } from '../../server/rubrics/definition';
 import { ActionDialog } from '../action-dialog';
 
@@ -21,11 +22,14 @@ function catalogOrder(a: Rubric, b: Rubric) {
 }
 
 export function RubricCatalog({ initial, editable }: { initial: Rubric[]; editable: boolean }) {
-  const [rubrics, setRubrics] = useState(() => [...initial].sort(catalogOrder));
+  const router = useRouter();
+  const rubrics = useMemo(() => [...initial].sort(catalogOrder), [initial]);
+  const [refreshing, startRefresh] = useTransition();
   const [selected, setSelected] = useState(rubrics[0] ? revisionKey(rubrics[0]) : '');
   const [draft, setDraft] = useState<Rubric | null>(null);
   const [message, setMessage] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const busy = saving || refreshing;
   const titleField = useRef<HTMLInputElement>(null);
   const createButton = useRef<HTMLButtonElement>(null);
   const reviseButton = useRef<HTMLButtonElement>(null);
@@ -54,7 +58,7 @@ export function RubricCatalog({ initial, editable }: { initial: Rubric[]; editab
   }
 
   async function change(action: 'create' | 'revise' | 'retire', target: Rubric) {
-    setBusy(true);
+    setSaving(true);
     setMessage('');
     let failureMessage = 'Chưa lưu được rubric. Hãy thử lại.';
     try {
@@ -72,16 +76,17 @@ export function RubricCatalog({ initial, editable }: { initial: Rubric[]; editab
       }
       const updated: Rubric = await response.json();
       returnTo.current = 'heading';
-      setRubrics(items => [...items.filter(item => revisionKey(item) !== revisionKey(updated)), updated]
-        .sort(catalogOrder));
-      setSelected(revisionKey(updated));
-      setDraft(null);
-      setMessage(action === 'retire' ? 'Đã ngừng dùng rubric.' : 'Đã lưu phiên bản rubric.');
+      startRefresh(() => {
+        router.refresh();
+        setSelected(revisionKey(updated));
+        setDraft(null);
+        setMessage(action === 'retire' ? 'Đã ngừng dùng rubric.' : 'Đã lưu phiên bản rubric.');
+      });
     } catch {
       if (action === 'retire') throw Error(failureMessage);
       setMessage(failureMessage);
     } finally {
-      setBusy(false);
+      setSaving(false);
     }
   }
 
