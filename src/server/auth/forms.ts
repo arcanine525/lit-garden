@@ -11,6 +11,7 @@ const headers = {
 function document(title: string, main: string, status: number) {
   return new NextResponse(`<!doctype html><html lang="vi"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1"><title>${title} · Vườn Văn</title>
+    <link rel="icon" href="/favicon.ico" type="image/x-icon">
     <link rel="stylesheet" href="/auth-assets/garden.css"></head><body>${main}</body></html>`, { status,headers });
 }
 
