@@ -27,7 +27,8 @@ export function loginForm(change: boolean, error = '', status = 200) {
       <label for="password">Mật khẩu</label><input id="password" name="password" type="password" maxlength="256" autocomplete="current-password" required>
       <button type="submit">Đăng nhập</button></form>
     <p class="muted">Học sinh dùng tài khoản do giáo viên cấp.</p>
-    <p class="help">Quên mật khẩu? Liên hệ giáo viên phụ trách hoặc quản trị viên để được cấp lại.</p></div></main>`, status);
+    <p class="help">Quên mật khẩu? Liên hệ giáo viên phụ trách hoặc quản trị viên để được cấp lại.</p>
+    <nav class="auth-links" aria-label="Thông tin về Vườn Văn"><a href="/about">Giới thiệu</a><span aria-hidden="true">·</span><a href="/privacy">Quyền riêng tư</a><span aria-hidden="true">·</span><a href="/terms">Điều khoản</a></nav></div></main>`, status);
 }
 
 export function passwordForm(error = '', status = 200) {

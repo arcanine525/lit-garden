@@ -40,6 +40,13 @@ button {
 .muted, .help { color: #536753; font-size: 11px; line-height: 1.8; }
 .muted { margin: 20px 0 8px; }
 .help { margin: 0; }
+.auth-links {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px;
+  margin-top: 18px; padding-top: 14px; border-top: 1px solid #d6dfcf;
+  font-size: 12px; color: #536753;
+}
+.auth-links a { color: #39745b; text-decoration: none; text-underline-offset: .22em; padding: 6px 0; }
+.auth-links a:hover { text-decoration: underline; }
 .password-gate { max-width: 590px; padding: 44px 20px; margin: auto; }
 .password-gate section { border: 1px solid #d6dfcf; border-radius: 16px; background: #fffef9; padding: 23px; }
 .notice { background: #edf2e6; padding: 11px 13px; border-radius: 10px; }
