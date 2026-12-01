@@ -1,8 +1,8 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { provisionIdentity } from '../../infra/auth/bootstrap.mjs';
 import { migrationPool } from '../../infra/db/migrate.mjs';
-import { enter, key, origin, setPassword } from './auth-fixture.mjs';
+import { enter, key, origin, qaTag, setPassword } from './auth-fixture.mjs';
 
 const call = (page, data) => page.request.post('/api/admin/accounts', {
   data, headers: { Origin: origin }
@@ -16,7 +16,7 @@ test('T09 provisions accounts, revokes a reset session, and suspends and restore
   const usernames = [];
 
   async function seed(role) {
-    const username = `iam_${randomBytes(6).toString('hex')}`;
+    const username = `iam_${await qaTag(db)}`;
     usernames.push(username);
     const password = key();
     const identity = await provisionIdentity(db, { username, name: `Vai trò ${role}`, role, password });
@@ -78,7 +78,7 @@ test('T09 provisions accounts, revokes a reset session, and suspends and restore
       'display_name', 'drive_checked_at', 'drive_state', 'id', 'pending_identity_operation_id', 'role', 'status', 'username'
     ]);
 
-    const username = `issued.${randomBytes(5).toString('hex')}`;
+    const username = `issued.${await qaTag(db)}`;
     usernames.push(username);
     const page = operator.page;
     await page.getByText('Cấp tài khoản giáo viên', { exact: true }).click();

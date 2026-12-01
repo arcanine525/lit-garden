@@ -1,10 +1,9 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { randomBytes } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { provisionIdentity } from '../../infra/auth/bootstrap.mjs';
 import { migrationPool } from '../../infra/db/migrate.mjs';
-import { enter, key, origin, setPassword } from './auth-fixture.mjs';
+import { enter, key, origin, qaTag, setPassword } from './auth-fixture.mjs';
 
 const post = (page, data) => page.request.post('/api/classes', { data, headers: { Origin: origin } });
 const nav = page => page.getByRole('navigation', { name: 'Điều hướng chính' });
@@ -12,7 +11,7 @@ const nav = page => page.getByRole('navigation', { name: 'Điều hướng chín
 test('T15 responsive role shell, local fonts, keyboard dialogs, and loading retry', async ({ browser }) => {
   test.setTimeout(70_000);
   const db = migrationPool();
-  const tag = randomBytes(6).toString('hex');
+  const tag = await qaTag(db);
   const contexts = [], accounts = [];
   let classId, releaseLoad, releaseArchive;
   const capture = process.env.T15_CAPTURE_DIR;

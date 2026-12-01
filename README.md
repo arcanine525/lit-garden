@@ -329,6 +329,8 @@ npm run test:e2e
 
 `npm run db:migrate` áp migration SQL theo thứ tự, khóa các lượt chạy đồng thời và từ chối lịch sử bị sửa. `npm run test:db` tạo rồi dọn các database thử riêng trên PostgreSQL local để kiểm cài mới, nâng cấp có dữ liệu và ràng buộc. [Kiểm chứng T07](docs/technical/validation/T07.txt).
 
+**Tên dữ liệu thử nghiệm.** Dùng tên dễ đọc cho tài khoản, lớp, bài tập, rubric và tài liệu, ví dụ `gv.qa.01`, `hs.qa.01`, **Lớp QA** và **Đề QA**. Khi chạy E2E đồng thời, dùng hậu tố QA có số thứ tự để phân biệt. Không ghép UUID, một phần UUID hoặc chuỗi hex ngẫu nhiên vào bất kỳ tên hiển thị hay tên đăng nhập nào. UUID vẫn dùng cho ID nội bộ và khóa idempotency.
+
 Playwright khởi động bản build tại cổng 3000 và kiểm qua trình duyệt. Nếu máy đã có Chrome, có thể chạy `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e`. GitHub Actions chạy các bước tương đương với Chromium trên Linux. Đăng nhập dùng tên và mật khẩu do ứng dụng cấp. Phiên của app có thời hạn tám giờ và kiểm trạng thái tài khoản cùng auth epoch ở mỗi request. Google OAuth và Drive thật thuộc các mốc tích hợp sau. [Kiểm chứng T06](docs/technical/validation/T06.txt).
 
 Ứng dụng xác thực người dùng trực tiếp qua PostgreSQL. Sau khi chạy `npm run db:migrate`, người vận hành cấp `APP_BOOTSTRAP_USER` và `APP_BOOTSTRAP_PASSWORD` qua kho secret rồi chạy `npm run auth:bootstrap`. Lệnh tạo admin hoặc cấp mật khẩu ban đầu cho admin cũ cùng tên. Chạy lại sẽ giữ mật khẩu đã đặt. Mật khẩu tạm phải được đổi trước khi ứng dụng cấp phiên. Mật khẩu mới dài từ 12 đến 256 ký tự. Sau 10 lần thử sai trong 5 phút, tài khoản chờ đến hết cửa sổ này để thử lại.

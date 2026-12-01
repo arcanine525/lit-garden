@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import { provisionIdentity } from '../../infra/auth/bootstrap.mjs';
 import { migrationPool } from '../../infra/db/migrate.mjs';
 import { prepareWorkspace, storeCandidate } from '../../src/server/drive/storage.ts';
-import { enter, key, origin, setPassword } from './auth-fixture.mjs';
+import { enter, key, origin, qaTag, setPassword } from './auth-fixture.mjs';
 
 const post = (page, data, path = '/api/drive') => page.request.post(path, { data, headers: { Origin: origin } });
 const call = async (sub, action, args = {}) => {
@@ -19,7 +19,7 @@ test('T14 Drive connection checks identity and retries a pinned folder, serving 
   test.setTimeout(90_000);
   const db = migrationPool();
   const accounts = [], contexts = [];
-  const slug = randomBytes(6).toString('hex');
+  const slug = await qaTag(db);
   const sub = 'owner_' + slug, anotherSub = 'other_' + slug;
   const classId = randomUUID(), rubric = randomUUID(), stream = randomUUID(), assignment = randomUUID();
   const recipient = randomUUID(), submission = randomUUID(), operation = randomUUID();

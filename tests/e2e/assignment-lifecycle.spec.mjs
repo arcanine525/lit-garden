@@ -1,8 +1,8 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { provisionIdentity } from '../../infra/auth/bootstrap.mjs';
 import { migrationPool } from '../../infra/db/migrate.mjs';
-import { enter, key, origin, setPassword } from './auth-fixture.mjs';
+import { enter, key, origin, qaTag, setPassword } from './auth-fixture.mjs';
 
 test.use({ actionTimeout: 10_000, navigationTimeout: 15_000 });
 const call = (page, path, data) => page.request.post(path,{ data,headers:{ Origin:origin } });
@@ -15,7 +15,7 @@ const accepted = async (response, code = 200) => {
 test('T18 soft deadlines, closed writes, recipient accrual and permanent reference publication', async ({ browser }) => {
   test.setTimeout(90_000);
   const db = migrationPool();
-  const tag = randomBytes(6).toString('hex');
+  const tag = await qaTag(db);
   const subject = 'deadline_' + tag;
   const rubric = randomUUID();
   const accounts = [], contexts = [];

@@ -1,8 +1,8 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { provisionIdentity } from '../../infra/auth/bootstrap.mjs';
 import { migrationPool } from '../../infra/db/migrate.mjs';
-import { enter, key, origin, setPassword } from './auth-fixture.mjs';
+import { enter, key, origin, qaTag, setPassword } from './auth-fixture.mjs';
 
 const post = (page, data, path = '/api/classes') => page.request.post(path, { data, headers: { Origin: origin } });
 const read = async (page, path = '/api/classes') => {
@@ -16,7 +16,7 @@ test('T11 class and membership transitions are owner-only, preserve history and 
   const db = migrationPool();
   const accounts = [];
   const contexts = [];
-  const tag = randomBytes(6).toString('hex');
+  const tag = await qaTag(db);
   const year = '2026–2027';
 
   async function seed(role, handle, name, login = true) {

@@ -1,8 +1,8 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { provisionIdentity } from '../../infra/auth/bootstrap.mjs';
 import { migrationPool } from '../../infra/db/migrate.mjs';
-import { enter, key, origin, setPassword } from './auth-fixture.mjs';
+import { enter, key, origin, qaTag, setPassword } from './auth-fixture.mjs';
 
 const api = (actor, path, data) => actor.page.request.post(path,{ data, headers:{ Origin:origin } });
 test.use({ actionTimeout: 10_000, navigationTimeout: 15_000 });
@@ -16,7 +16,7 @@ const form = {
 test('T17 autosaves an assignment, publishes all verified objects and keeps a rubric snapshot', async ({ browser }) => {
   test.setTimeout(90_000);
   const db = migrationPool();
-  const slug = randomBytes(6).toString('hex');
+  const slug = await qaTag(db);
   const subject = 'publish_' + slug;
   const rubric = randomUUID();
   const trigger = 'fixture_publish_' + slug;

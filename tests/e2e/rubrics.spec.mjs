@@ -1,8 +1,8 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { provisionIdentity } from '../../infra/auth/bootstrap.mjs';
 import { migrationPool } from '../../infra/db/migrate.mjs';
-import { enter, key, origin, setPassword } from './auth-fixture.mjs';
+import { enter, key, origin, qaTag, setPassword } from './auth-fixture.mjs';
 
 const criteria = [
   { label: 'Xác định vấn đề nghị luận', group: 'Nội dung', levels: [
@@ -35,7 +35,7 @@ test('T12 shared rubric has immutable revisions, a read-only catalog and retirem
   const db = migrationPool();
   const accounts = [];
   const contexts = [];
-  const tag = randomBytes(6).toString('hex');
+  const tag = await qaTag(db);
   const label = `Đoạn nghị luận xã hội ${tag}`;
   const changedDescription = 'Nêu đúng yêu cầu và giới hạn phạm vi.';
   let rubricId;

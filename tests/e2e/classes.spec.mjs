@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { test, expect } from '@playwright/test';
 import { provisionIdentity } from '../../infra/auth/bootstrap.mjs';
 import { migrationPool } from '../../infra/db/migrate.mjs';
-import { enter, key, origin, setPassword } from './auth-fixture.mjs';
+import { enter, key, origin, qaTag, setPassword } from './auth-fixture.mjs';
 
 const call = (page, data, url = '/api/classes') => page.request.post(url, { data, headers: { Origin: origin } });
 const collect = async response => {
@@ -33,7 +33,7 @@ test('T10 two teachers, shared student enrollment, CSV validation and crash reco
   const contexts = [];
   const usernames = [];
   const teachers = [];
-  const slug = randomBytes(5).toString('hex');
+  const slug = await qaTag(db);
   const teacherClass = `10A ${slug}`;
   const otherClass = `10B ${slug}`;
   const year = '2026–2027';

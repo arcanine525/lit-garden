@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import { provisionIdentity } from '../../infra/auth/bootstrap.mjs';
 import { migrationPool } from '../../infra/db/migrate.mjs';
 import { semantic } from '../../prototypes/editor/src/markdown.js';
-import { enter, key, origin, setPassword } from './auth-fixture.mjs';
+import { enter, key, origin, qaTag, setPassword } from './auth-fixture.mjs';
 
 const md = [
   '## Bài viết tiếng Việt', '', '**Đậm** và *nghiêng*.  ', 'Xuống dòng cứng.', '',
@@ -37,7 +37,7 @@ async function paste(editor, { text, html }) {
 
 test('T16 round-trips Markdown and exports the active table cell with focus intact', async ({ page }) => {
   const db = migrationPool();
-  const username = 'edit_' + randomBytes(6).toString('hex');
+  const username = 'edit_' + await qaTag(db);
   const password = key();
   const account = await provisionIdentity(db,{ username, password, name: 'Bình', role: 'student' });
   try {
@@ -106,7 +106,7 @@ test('T16 round-trips Markdown and exports the active table cell with focus inta
 test('T16 teacher upload and session-bound image lease verify scope and failure states', async ({ browser, request }) => {
   test.setTimeout(75_000);
   const db = migrationPool();
-  const slug = randomBytes(6).toString('hex');
+  const slug = await qaTag(db);
   const subject = 'assets_' + slug;
   const contexts = [], accounts = [];
   const classId = randomUUID(), assignment = randomUUID(), otherAssignment = randomUUID(), rubric = randomUUID();

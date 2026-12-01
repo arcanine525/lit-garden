@@ -7,6 +7,12 @@ export const key = () => randomBytes(15).toString('hex');
 export const sessionHash = value => createHash('sha256').update(value).digest('hex');
 export const origin = 'http://127.0.0.1:3000';
 
+// PostgreSQL allocates a unique run number even for concurrent fixture setups.
+export async function qaTag(db) {
+  const { rows } = await db.query('SELECT pg_current_xact_id()::text AS number');
+  return 'qa' + rows[0].number.match(/\d{1,4}/g).join('_');
+}
+
 export async function enter(page, username, password) {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Vào khu vườn của mình' })).toBeVisible();
@@ -27,7 +33,7 @@ export async function setPassword(page, password) {
 
 export async function fixture(run, role) {
   const db = migrationPool();
-  const username = `fixture_${randomBytes(6).toString('hex')}`;
+  const username = `fixture_${await qaTag(db)}`;
   const password = key();
   let identity;
   try {

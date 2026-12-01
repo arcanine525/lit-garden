@@ -1,8 +1,8 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
 import { provisionIdentity } from '../../infra/auth/bootstrap.mjs';
 import { migrationPool } from '../../infra/db/migrate.mjs';
-import { enter, key, origin, setPassword } from './auth-fixture.mjs';
+import { enter, key, origin, qaTag, setPassword } from './auth-fixture.mjs';
 
 export const post = (page,path,data) => page.request.post(path,{ data,headers:{ Origin:origin } });
 export async function responseBody(response,status = 200) {
@@ -40,7 +40,7 @@ async function clearFixturePublications(db,teachers) {
 
 export async function withStudentWork(browser, run, options = {}) {
   const db = migrationPool();
-  const tag = randomBytes(6).toString('hex');
+  const tag = await qaTag(db);
   const subject = 'writing_' + tag;
   const rubric = randomUUID();
   const accounts = [], contexts = [];
