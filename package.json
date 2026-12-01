@@ -22,6 +22,7 @@
   "dependencies": {
     "@lexical/rich-text": "0.48.0",
     "@mdxeditor/editor": "4.5.0",
+    "@vercel/functions": "3.12.0",
     "csv-parse": "7.0.3",
     "google-auth-library": "11.3.4",
     "lexical": "0.48.0",

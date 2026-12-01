@@ -22,7 +22,11 @@ export async function POST(request: NextRequest) {
     setAuthCookie(result,sessionCookie,'',0);
     setAuthCookie(result,flowCookie,token,attemptTtl);
     return result;
-  } catch {
+  } catch (error) {
+    const code = error instanceof Error && 'code' in error ? String(error.code) : '';
+    const reason = /^[A-Z0-9_]{4,32}$/.test(code) ? code :
+      error instanceof Error && /timeout/i.test(error.message) ? 'TIMEOUT' : 'UNAVAILABLE';
+    console.error('auth_login_failed', reason);
     return loginForm(change,'Chưa kết nối được dịch vụ đăng nhập. Vui lòng thử lại.',503);
   }
 }
